@@ -1,0 +1,486 @@
+// The game controller: owns the renderer, world and all systems, and runs the main loop.
+import { Renderer, DrawItem, GpuMesh } from '../engine/renderer';
+import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
+import { hex } from '../engine/mesh';
+import { buildWorld, nearestLane, World } from './world';
+import {
+  CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, arrowMesh, podiumMesh, cockpitMesh,
+  steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
+} from './cars';
+import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
+import { Traffic, signalUniform } from './traffic';
+import { ChaseCamera, CAMERA_MODES } from './camera';
+import { Input, Command } from './input';
+import { GameAudio } from './audio';
+import { Save, writeSave } from './storage';
+import { MISSIONS, Mission, Progress, missionById, startMission, stepMission, stars, CHECKPOINT_RADIUS } from './missions';
+
+export type Scene = 'attract' | 'garage' | 'play';
+
+export interface Hud {
+  kmh: number; rpm: number; gear: number; nitro: number; boosting: boolean;
+  timeLeft: number; hasTimer: boolean; objective: string; detail: string; progress: number;
+  countdown: string; message: string; messageT: number; manual: boolean; camera: string;
+}
+
+export interface Result {
+  mission: Mission; won: boolean; stars: number; time: number; topSpeed: number; distance: number; newBest: boolean; best: number;
+}
+
+export interface Hooks {
+  pauseToggle(): void;
+  result(r: Result): void;
+}
+
+const STEP = 1 / 120;
+const SEATS = (id: string) => COCKPIT[id].eye;
+
+interface Pose { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; steerAngle: number; wheelSpin: number }
+
+export class Game {
+  readonly renderer: Renderer;
+  readonly world: World;
+  readonly input = new Input();
+  readonly audio = new GameAudio();
+  readonly cam = new ChaseCamera();
+  readonly hud: Hud = {
+    kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
+    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0],
+  };
+  hooks: Hooks = { pauseToggle() {}, result() {} };
+  scene: Scene = 'attract';
+  paused = false;
+  car: CarState = createCar(-4.5, -50, 0);
+  traffic: Traffic;
+  progress: Progress | null = null;
+  mission: Mission = MISSIONS[0];
+  time = 0;
+  garageYaw = 0.6;
+  private dragging = false;
+  private countdown = 0;
+  private ended = false;
+  private endTimer = 0;
+  private raf = 0;
+  private last = 0;
+  private acc = 0;
+  private statics: GpuMesh[];
+  private podium: GpuMesh;
+  private bodies: GpuMesh[];
+  private cabins: GpuMesh[];
+  private wheel: GpuMesh;
+  private flame: GpuMesh;
+  private beacon: GpuMesh;
+  private arrow: GpuMesh;
+  private sWheel: GpuMesh;
+  private cluster: GpuMesh;
+  private needle: GpuMesh;
+  private kinds: GpuMesh[];
+  private m = Array.from({ length: 16 }, () => mat4());
+  private trafficM: Mat4[] = [];
+  private lostContext = false;
+  /** Diagnostics for tests. */
+  frames = 0;
+
+  constructor(readonly canvas: HTMLCanvasElement, public save: Save) {
+    this.renderer = new Renderer(canvas);
+    this.renderer.setQuality(save.settings.quality);
+    this.world = buildWorld();
+    this.statics = this.world.chunks.map((c) => this.renderer.upload(c));
+    this.podium = this.renderer.upload(podiumMesh());
+    this.bodies = CARS.map((c) => this.renderer.upload(carBody(c.id)));
+    this.cabins = CARS.map((c) => this.renderer.upload(cockpitMesh(c.id)));
+    this.wheel = this.renderer.upload(wheelMesh());
+    this.flame = this.renderer.upload(flameMesh());
+    this.beacon = this.renderer.upload(beaconMesh());
+    this.arrow = this.renderer.upload(arrowMesh());
+    this.sWheel = this.renderer.upload(steeringWheelMesh());
+    this.cluster = this.renderer.upload(clusterMesh());
+    this.needle = this.renderer.upload(needleMesh());
+    this.kinds = [0, 1, 2, 3].map((k) => this.renderer.upload(trafficMesh(k)));
+    this.traffic = new Traffic(this.trafficCount());
+    this.trafficM = this.traffic.cars.map(() => mat4());
+    this.applySettings();
+    this.input.onCommand = (c) => this.command(c);
+    this.input.attach();
+    canvas.addEventListener('pointerdown', this.dragStart);
+    window.addEventListener('pointermove', this.dragMove);
+    window.addEventListener('pointerup', this.dragEnd);
+    canvas.addEventListener('webglcontextlost', this.onLost);
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private onLost = (e: Event) => {
+    e.preventDefault();
+    this.lostContext = true;
+  };
+
+  get spec(): CarSpec {
+    return CARS.find((c) => c.id === this.save.garage.car) ?? CARS[0];
+  }
+  private get carIndex() {
+    return CARS.indexOf(this.spec);
+  }
+  private trafficCount() {
+    return { off: 0, light: 12, normal: 28 }[this.save.settings.traffic];
+  }
+
+  applySettings() {
+    const s = this.save.settings;
+    this.renderer.setQuality(s.quality);
+    this.audio.settings(s.volume, s.engine, s.muted);
+    this.car.manual = this.input.manual = s.transmission === 'manual';
+    this.hud.manual = this.car.manual;
+  }
+
+  persist() {
+    return writeSave(this.save);
+  }
+
+  // ---- scene control -------------------------------------------------------
+
+  toAttract() {
+    this.scene = 'attract';
+    this.paused = false;
+    this.input.capture = false;
+    this.input.clear();
+    this.ended = false;
+    this.progress = null;
+    this.hud.countdown = '';
+    this.car = createCar(-4.5, -50, 0);
+    this.car.manual = this.input.manual;
+    this.newTraffic();
+  }
+
+  toGarage() {
+    this.scene = 'garage';
+    this.input.capture = false;
+  }
+
+  private newTraffic(avoid = { x: -4.5, z: -50 }, cap = Infinity) {
+    this.traffic = new Traffic(Math.min(this.trafficCount(), cap), 7 + this.frames % 5, avoid);
+    this.trafficM = this.traffic.cars.map(() => mat4());
+  }
+
+  start(id: string) {
+    const mission = missionById(id);
+    this.mission = mission;
+    this.save.lastMission = mission.id;
+    this.persist();
+    this.scene = 'play';
+    this.paused = false;
+    this.ended = false;
+    this.endTimer = 0;
+    this.car = createCar(mission.start.x, mission.start.z, mission.start.yaw);
+    this.applySettings();
+    this.newTraffic(mission.start, mission.traffic);
+    this.progress = startMission(mission);
+    this.countdown = mission.mode === 'free' ? 0 : 3.6;
+    this.cam.mode = 0;
+    this.cam.reset(this.car);
+    this.hud.camera = CAMERA_MODES[0];
+    this.hud.message = '';
+    this.hud.messageT = 0;
+    this.input.capture = true;
+    this.input.clear();
+    this.acc = 0;
+    if (mission.mode === 'free') this.toast('Free drive. Press R if you get stuck.');
+  }
+
+  restart() {
+    this.start(this.mission.id);
+  }
+
+  setPaused(p: boolean) {
+    this.paused = p;
+    this.input.clear();
+    if (p) this.audio.update(null, 0);
+  }
+
+  toast(text: string) {
+    this.hud.message = text;
+    this.hud.messageT = 2.2;
+  }
+
+  private command(c: Command) {
+    if (this.scene !== 'play') return;
+    if (c === 'pause') return this.hooks.pauseToggle();
+    if (this.paused || this.ended) return;
+    if (c === 'camera') {
+      this.cam.mode = (this.cam.mode + 1) % CAMERA_MODES.length;
+      this.hud.camera = CAMERA_MODES[this.cam.mode];
+      this.toast('Camera: ' + this.hud.camera);
+    } else if (c === 'reset') {
+      const p = nearestLane(this.car.x, this.car.z, this.car.yaw);
+      const manual = this.car.manual, nitro = this.car.nitro;
+      this.car = createCar(p.x, p.z, p.yaw);
+      this.car.manual = manual;
+      this.car.nitro = nitro;
+      this.cam.reset(this.car);
+      this.toast('Back on the road');
+    } else if (c === 'zoomIn' || c === 'zoomOut') {
+      const s = this.save.settings;
+      s.camDistance = clamp(s.camDistance + (c === 'zoomIn' ? -1 : 1), 5, 14);
+      this.persist();
+    } else if (c === 'gearUp' || c === 'gearDown') {
+      if (!shiftGear(this.car, this.spec, c === 'gearUp' ? 1 : -1)) this.toast(c === 'gearUp' ? 'Cannot shift up' : 'Slow down first');
+    }
+  }
+
+  // ---- garage drag -----------------------------------------------------------
+
+  private dragStart = () => {
+    if (this.scene === 'garage') this.dragging = true;
+  };
+  private dragMove = (e: PointerEvent) => {
+    if (this.dragging) this.garageYaw += e.movementX * 0.01;
+  };
+  private dragEnd = () => {
+    this.dragging = false;
+  };
+
+  // ---- loop ----------------------------------------------------------------------
+
+  private frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    if (this.lostContext || document.hidden) return;
+    this.frames++;
+    this.update(dt);
+    this.draw();
+  };
+
+  private update(dt: number) {
+    const h = this.hud;
+    h.messageT = Math.max(0, h.messageT - dt);
+    if (this.scene === 'garage') {
+      if (!this.dragging) this.garageYaw += dt * 0.35;
+      this.audio.update(null, 0);
+      return;
+    }
+    if (this.scene === 'attract') {
+      this.time += dt;
+      this.traffic.update(dt, this.time, null);
+      this.audio.update(null, 0);
+      return;
+    }
+    if (this.paused) return;
+    const car = this.car;
+    const spec = this.spec;
+    const live = this.countdown <= 0 && !this.ended;
+    const controls = live ? this.input.read() : this.ended ? { ...NO_CONTROLS, handbrake: true } : NO_CONTROLS;
+    if (this.countdown > 0) {
+      const before = Math.ceil(this.countdown);
+      this.countdown -= dt;
+      const after = Math.ceil(Math.max(this.countdown, 0));
+      if (this.countdown <= 0.0) {
+        h.countdown = 'GO!';
+        h.messageT = 0;
+        this.audio.play('go');
+        this.countdown = 0;
+        setTimeout(() => { if (this.scene === 'play' && !this.ended) h.countdown = ''; }, 800);
+      } else if (before !== after || h.countdown === '') {
+        h.countdown = String(Math.min(3, after));
+        if (before !== after || h.countdown === '3') this.audio.play('beep');
+      }
+    }
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= STEP && steps++ < 14) {
+      this.acc -= STEP;
+      this.time += STEP;
+      stepCar(car, spec, controls, this.world.colliders, STEP);
+      this.traffic.update(STEP, this.time, car);
+      const hit = this.traffic.collide(car);
+      if (hit > car.impact) car.impact = hit;
+      if (live && this.progress) this.missionStep(STEP);
+    }
+    if (steps > 14) this.acc = 0;
+    if (car.impact > 2.5) {
+      this.audio.play('crash', car.impact);
+      this.cam.bump(car.impact);
+    }
+    car.impact = 0;
+    if (this.ended) {
+      this.endTimer -= dt;
+      if (this.endTimer <= 0 && this.progress) this.finish();
+    }
+    this.cam.update(car, this.save.settings.camDistance, this.world.colliders, dt, this.time, SEATS(spec.id));
+    this.audio.setInterior(this.cam.mode === 2);
+    this.audio.update(this.paused ? null : car, controls.throttle);
+    this.updateHud();
+  }
+
+  private missionStep(dt: number) {
+    const p = this.progress!;
+    const ev = stepMission(p, this.car, speedKmh(this.car), dt);
+    if (!ev) return;
+    if (ev === 'checkpoint') {
+      this.audio.play('checkpoint');
+      this.toast(`Checkpoint ${p.index} / ${p.mission.route!.length}  +${p.mission.bonus}s`);
+    } else {
+      this.ended = true;
+      this.endTimer = 1.4;
+      this.audio.play(ev === 'won' ? 'win' : 'lose');
+      this.hud.countdown = ev === 'won' ? 'FINISH!' : "TIME'S UP";
+    }
+  }
+
+  private finish() {
+    const p = this.progress!;
+    this.progress = null;
+    const won = p.status === 'won';
+    const st = stars(p);
+    let newBest = false;
+    const prev = this.save.records[p.mission.id];
+    if (won) {
+      newBest = !prev || p.elapsed < prev.best;
+      this.save.records[p.mission.id] = { stars: Math.max(st, prev?.stars ?? 0), best: prev ? Math.min(prev.best, p.elapsed) : p.elapsed };
+      this.persist();
+    }
+    this.hud.countdown = '';
+    this.input.capture = false;
+    this.hooks.result({
+      mission: p.mission, won, stars: st, time: p.elapsed, topSpeed: p.topSpeed, distance: p.distance, newBest,
+      best: this.save.records[p.mission.id]?.best ?? 0,
+    });
+  }
+
+  private updateHud() {
+    const h = this.hud, c = this.car, p = this.progress;
+    h.kmh = speedKmh(c);
+    h.rpm = c.rpm;
+    h.gear = c.gear;
+    h.nitro = c.nitro;
+    h.boosting = c.boosting;
+    h.manual = c.manual;
+    if (!p) return;
+    const m = p.mission;
+    h.hasTimer = m.mode !== 'free';
+    h.timeLeft = p.timeLeft;
+    if (m.mode === 'race') {
+      const cp = m.route![Math.min(p.index, m.route!.length - 1)];
+      const d = Math.hypot(cp[0] - c.x, cp[1] - c.z);
+      h.objective = `CHECKPOINT ${Math.min(p.index + 1, m.route!.length)} / ${m.route!.length}`;
+      h.detail = `${Math.round(d)} m`;
+      h.progress = p.index / m.route!.length;
+    } else if (m.mode === 'speed') {
+      h.objective = `HOLD ${m.target} KM/H`;
+      h.detail = `${p.holding.toFixed(1)} / ${m.hold} s`;
+      h.progress = p.holding / m.hold!;
+    } else {
+      h.objective = 'FREE DRIVE';
+      h.detail = 'Explore the city';
+      h.progress = 0;
+      h.hasTimer = false;
+    }
+  }
+
+  // ---- drawing -----------------------------------------------------------------------
+
+  private carItems(items: DrawItem[], pose: Pose, inside: boolean) {
+    const spec = this.spec, ix = this.carIndex, m = this.m;
+    const tint = hex(this.save.garage.color);
+    const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), r = spec.wheelR;
+    if (inside) {
+      const seat = COCKPIT[spec.id].eye;
+      compose(m[1], pose.x, pose.y, pose.z, pose.yaw, pose.pitch * 0.4, pose.roll * 0.4);
+      items.push({ mesh: this.cabins[ix], model: m[1], tint });
+      compose(m[2], seat[0], seat[1] - 0.3, seat[2] + 0.5, 0, -0.38, pose.steerAngle * -4.2);
+      items.push({ mesh: this.sWheel, model: multiply(m[3], m[1], m[2]) });
+      compose(m[4], seat[0], seat[1] - 0.285, seat[2] + 0.8, 0, -0.38, 0);
+      multiply(m[5], m[1], m[4]);
+      items.push({ mesh: this.cluster, model: m[5] });
+      const sweep = (v: number) => (-135 + clamp(v, 0, 1) * 270) * (Math.PI / 180);
+      const needles: [number, number, Mat4][] = [[-DIAL_X, this.hud.kmh / 300, m[6]], [DIAL_X, this.hud.rpm / 8000, m[7]]];
+      for (const [dx, v, out] of needles) {
+        compose(m[8], dx, 0, -0.01, 0, 0, -sweep(v));
+        items.push({ mesh: this.needle, model: multiply(out, m[5], m[8]) });
+      }
+      return;
+    }
+    items.push({ mesh: this.bodies[ix], model: compose(m[0], pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.roll), tint });
+    let i = 9;
+    for (const side of [-1, 1]) for (const [axle, front] of [[spec.axleF, true], [spec.axleR, false]] as const) {
+      const ox = side * spec.track;
+      const wm = this.wheelMats[i++ - 9];
+      items.push({ mesh: this.wheel, model: compose(wm, pose.x + c * ox + s * axle, pose.y + r, pose.z - s * ox + c * axle, pose.yaw + (front ? pose.steerAngle : 0), pose.wheelSpin, 0, r, r, r) });
+    }
+  }
+  private wheelMats = [mat4(), mat4(), mat4(), mat4()];
+
+  private draw() {
+    const r = this.renderer;
+    const cw = this.canvas.clientWidth, aspect = cw / Math.max(1, this.canvas.clientHeight);
+    // Same breakpoint as the stylesheet: wide screens have the menu panel on the left, narrow ones at the bottom.
+    const wide = cw > 760;
+    const shiftX = wide ? Math.min(470 / cw, 0.56) * 0.95 : 0, shiftY = wide ? 0 : 0.32;
+    const back = wide ? 1 : Math.min(2.2, Math.max(1, 1 / (aspect * 1.5)));
+    const t = this.time;
+
+    if (this.scene === 'garage') {
+      const items: DrawItem[] = [];
+      this.carItems(items, { x: 0, y: 0, z: 0, yaw: this.garageYaw, pitch: 0, roll: 0, steerAngle: 0, wheelSpin: 0 }, false);
+      r.render({
+        eye: [0, 1.7 * Math.sqrt(back), -7.4 * back], target: [0, 0.75, 0], fov: wide ? 0.72 : 0.95, shiftX, shiftY, studio: true, focus: [0, 0, 0], time: t,
+        signals: [0, 0, 0, 0, 0, 0], brake: 0, statics: [this.podium], items, glow: [],
+      });
+      return;
+    }
+
+    const items: DrawItem[] = [];
+    const glow: DrawItem[] = [];
+    const car = this.car;
+    const inside = this.scene === 'play' && this.cam.mode === 2;
+    let eye = this.cam.eye, target = this.cam.target, fov = this.cam.fov, near = this.cam.near, sx = 0, sy = 0;
+
+    if (this.scene === 'attract') {
+      const a = t * 0.12 + 0.6;
+      eye = [car.x + Math.cos(a) * 9.5 * back, 2.2 * Math.sqrt(back) + Math.sin(t * 0.2) * 0.4, car.z + Math.sin(a) * 9.5 * back];
+      target = [car.x, 0.9, car.z];
+      fov = 0.8;
+      near = 0.5;
+      sx = shiftX;
+      sy = shiftY;
+    }
+    this.carItems(items, car, inside);
+    const tm = this.trafficM;
+    this.traffic.cars.forEach((tc, k) => {
+      if (Math.hypot(tc.x - car.x, tc.z - car.z) > 320) return;
+      items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
+    });
+    if (car.boosting && !inside) {
+      const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
+      glow.push({ mesh: this.flame, model: compose(this.m[10], car.x - s * 2.35, car.y + 0.45, car.z - c * 2.35, car.yaw), alpha: 0.5 + Math.random() * 0.4 });
+    }
+    const p = this.progress;
+    if (this.scene === 'play' && p && p.mission.mode === 'race' && !this.ended) {
+      const route = p.mission.route!;
+      const cur = route[p.index];
+      glow.push({ mesh: this.beacon, model: compose(this.m[11], cur[0], 0.05, cur[1]), tint: [0.1, 0.85, 1], alpha: 0.4 + Math.sin(t * 4) * 0.12 });
+      if (route[p.index + 1]) glow.push({ mesh: this.beacon, model: compose(this.m[12], route[p.index + 1][0], 0.05, route[p.index + 1][1], 0, 0, 0, 0.7, 0.7, 0.7), tint: [1, 0.55, 0.15], alpha: 0.22 });
+      if (this.countdown <= 0) {
+        const yaw = Math.atan2(cur[0] - car.x, cur[1] - car.z);
+        glow.push({ mesh: this.arrow, model: compose(this.m[13], car.x, car.y + 3.4 + Math.sin(t * 5) * 0.12, car.z, yaw, 0, 0, 1.3, 1.3, 1.3), tint: [1, 0.55, 0.15], alpha: 0.85 });
+      }
+    }
+    r.render({
+      eye, target, fov, near, shiftX: sx, shiftY: sy, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t),
+      brake: car.braking ? 1 : 0, statics: this.statics, items, glow,
+    });
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.input.detach();
+    this.canvas.removeEventListener('pointerdown', this.dragStart);
+    this.canvas.removeEventListener('webglcontextlost', this.onLost);
+    window.removeEventListener('pointermove', this.dragMove);
+    window.removeEventListener('pointerup', this.dragEnd);
+    this.audio.dispose();
+    this.renderer.dispose();
+  }
+}
+
+export { CHECKPOINT_RADIUS, PAINTS };
