@@ -1,0 +1,322 @@
+import { MeshBuilder, MeshData, MAT, hex } from '../engine/mesh';
+import { Vec3 } from '../engine/math';
+
+export interface CarSpec {
+  id: string;
+  name: string;
+  tagline: string;
+  /** m/s without nitro */
+  top: number;
+  accel: number;
+  grip: number;
+  steer: number;
+  brake: number;
+  wheelR: number;
+  track: number;
+  axleF: number;
+  axleR: number;
+  stats: { speed: number; accel: number; handling: number };
+}
+
+export const CARS: CarSpec[] = [
+  { id: 'vortex', name: 'VORTEX GT', tagline: 'Balanced sport coupe', top: 62, accel: 17, grip: 10, steer: 0.6, brake: 30, wheelR: 0.42, track: 0.93, axleF: 1.45, axleR: -1.4, stats: { speed: 75, accel: 75, handling: 80 } },
+  { id: 'apex', name: 'APEX R', tagline: 'Low, wide and very fast', top: 74, accel: 18.5, grip: 11, steer: 0.55, brake: 33, wheelR: 0.43, track: 0.98, axleF: 1.5, axleR: -1.38, stats: { speed: 96, accel: 86, handling: 90 } },
+  { id: 'brute', name: 'BRUTE V8', tagline: 'Muscle power, loves to drift', top: 58, accel: 20, grip: 7.5, steer: 0.62, brake: 27, wheelR: 0.47, track: 0.96, axleF: 1.55, axleR: -1.45, stats: { speed: 66, accel: 94, handling: 58 } },
+];
+
+export const PAINTS = ['#e5232e', '#ff7a00', '#ffcc00', '#3ddc52', '#00c2d1', '#1657ff', '#7b2dff', '#ff2f92', '#f2f4f8', '#171a22'];
+
+/** Cross section of a lofted body: z, bottom, top, half width at bottom and top. */
+type Sec = [z: number, y0: number, y1: number, w0: number, w1: number];
+
+function loft(b: MeshBuilder, secs: Sec[], side: Vec3, sideMat: number, top: Vec3 = side, topMat: number = sideMat, caps = true) {
+  for (let i = 0; i < secs.length - 1; i++) {
+    const [za, a0, a1, aw0, aw1] = secs[i], [zb, b0, b1, bw0, bw1] = secs[i + 1];
+    // +X side, -X side, top, bottom (sections ordered rear to front).
+    b.quad([bw0, b0, zb], [aw0, a0, za], [aw1, a1, za], [bw1, b1, zb], side, sideMat);
+    b.quad([-aw0, a0, za], [-bw0, b0, zb], [-bw1, b1, zb], [-aw1, a1, za], side, sideMat);
+    b.quad([-aw1, a1, za], [-bw1, b1, zb], [bw1, b1, zb], [aw1, a1, za], top, topMat);
+    b.quad([-aw0, a0, za], [aw0, a0, za], [bw0, b0, zb], [-bw0, b0, zb], hex('#101116'), MAT.MATTE);
+  }
+  if (!caps) return;
+  const [za, a0, a1, aw0, aw1] = secs[0];
+  b.quad([aw0, a0, za], [-aw0, a0, za], [-aw1, a1, za], [aw1, a1, za], side, sideMat);
+  const [zb, b0, b1, bw0, bw1] = secs[secs.length - 1];
+  b.quad([-bw0, b0, zb], [bw0, b0, zb], [bw1, b1, zb], [-bw1, b1, zb], side, sideMat);
+}
+
+const WHITE: Vec3 = [1, 1, 1];
+const GLASS = hex('#14233a');
+const TRIM = hex('#15161b');
+const CHROME = hex('#c9ced8');
+const HEAD = hex('#fff4d6');
+const TAIL = hex('#ff1a22');
+
+/** Player car body. Paint is white so the shader can tint it with any color. */
+export function carBody(id: string): MeshData {
+  const b = new MeshBuilder();
+  const mirror = (fn: (s: number) => void) => { fn(1); fn(-1); };
+  if (id === 'apex') {
+    loft(b, [[-2.3, 0.42, 0.86, 0.9, 0.84], [-1.9, 0.3, 0.98, 1.08, 0.96], [-0.9, 0.26, 0.92, 1.06, 0.9], [0.2, 0.26, 0.76, 0.98, 0.84], [1.35, 0.26, 0.74, 1.06, 0.88], [2.05, 0.28, 0.54, 0.98, 0.76], [2.42, 0.28, 0.4, 0.78, 0.62]], WHITE, MAT.PAINT);
+    loft(b, [[-1.5, 0.9, 0.98, 0.66, 0.56], [-0.55, 0.86, 1.28, 0.78, 0.54], [0.25, 0.76, 1.27, 0.8, 0.54], [1.15, 0.7, 0.76, 0.74, 0.68]], GLASS, MAT.GLASS);
+    loft(b, [[-0.65, 1.27, 1.31, 0.56, 0.52], [0.25, 1.265, 1.305, 0.56, 0.52]], WHITE, MAT.PAINT);
+    mirror((s) => {
+      b.box(s * 1.04, 0.62, -0.75, 0.1, 0.34, 0.8, TRIM);
+      b.box(s * 0.7, 1.12, -2.05, 0.1, 0.34, 0.22, TRIM);
+      b.box(s * 0.64, 0.5, 2.28, 0.34, 0.07, 0.24, HEAD, MAT.GLOW);
+      b.box(s * 0.55, 0.74, -2.32, 0.55, 0.08, 0.08, TAIL, MAT.BRAKE);
+    });
+    b.box(0, 1.31, -2.08, 2.1, 0.08, 0.48, TRIM, MAT.METAL);
+  } else if (id === 'brute') {
+    loft(b, [[-2.4, 0.5, 1.02, 0.96, 0.9], [-2.0, 0.36, 1.08, 1.04, 0.96], [0.7, 0.36, 1.0, 1.03, 0.95], [1.9, 0.36, 0.95, 1.05, 0.95], [2.42, 0.42, 0.82, 0.98, 0.9]], WHITE, MAT.PAINT);
+    loft(b, [[-1.55, 1.04, 1.1, 0.88, 0.8], [-1.0, 1.04, 1.58, 0.88, 0.68], [0.25, 1.0, 1.58, 0.88, 0.68], [0.85, 0.98, 1.02, 0.86, 0.82]], GLASS, MAT.GLASS);
+    loft(b, [[-1.05, 1.575, 1.63, 0.7, 0.66], [0.3, 1.575, 1.63, 0.7, 0.66]], WHITE, MAT.PAINT);
+    loft(b, [[0.9, 0.99, 1.14, 0.42, 0.34], [1.75, 0.95, 1.1, 0.42, 0.34]], TRIM, MAT.METAL);
+    mirror((s) => {
+      b.floor(s * 0.52 - 0.13, -2.38, s * 0.52 + 0.13, -1.62, 1.095, TRIM);
+      b.box(s * 0.62, 0.7, 2.43, 0.36, 0.2, 0.06, HEAD, MAT.GLOW);
+      b.box(s * 0.6, 0.84, -2.42, 0.6, 0.18, 0.06, TAIL, MAT.BRAKE);
+      b.box(s * 1.07, 0.38, 0.05, 0.14, 0.16, 2.0, CHROME, MAT.METAL);
+    });
+    b.box(0, 0.66, 2.44, 0.82, 0.22, 0.05, TRIM, MAT.METAL);
+    b.box(0, 1.17, -2.3, 1.9, 0.12, 0.26, WHITE, MAT.PAINT);
+  } else {
+    loft(b, [[-2.25, 0.46, 0.9, 0.86, 0.8], [-1.85, 0.32, 1.02, 1.02, 0.9], [-0.8, 0.3, 0.94, 0.99, 0.88], [0.75, 0.3, 0.88, 0.97, 0.86], [1.55, 0.3, 0.82, 1.01, 0.86], [2.1, 0.32, 0.68, 0.94, 0.76], [2.32, 0.36, 0.55, 0.76, 0.62]], WHITE, MAT.PAINT);
+    loft(b, [[-1.55, 0.94, 1.0, 0.78, 0.72], [-0.75, 0.92, 1.43, 0.82, 0.6], [0.2, 0.9, 1.45, 0.82, 0.6], [1.05, 0.84, 0.9, 0.8, 0.74]], GLASS, MAT.GLASS);
+    loft(b, [[-0.82, 1.43, 1.48, 0.62, 0.57], [0.22, 1.445, 1.495, 0.62, 0.57]], WHITE, MAT.PAINT);
+    mirror((s) => {
+      b.box(s * 0.62, 0.66, 2.22, 0.34, 0.12, 0.14, HEAD, MAT.GLOW);
+      b.box(s * 0.52, 0.76, -2.26, 0.56, 0.13, 0.06, TAIL, MAT.BRAKE);
+      b.box(s * 0.62, 1.1, -2.0, 0.09, 0.22, 0.18, TRIM);
+    });
+    b.box(0, 1.23, -2.02, 1.8, 0.09, 0.42, WHITE, MAT.PAINT);
+    b.box(0, 0.45, 2.31, 0.9, 0.14, 0.06, TRIM);
+  }
+  // Shared details: mirrors, skirts, diffuser, exhausts, plate.
+  mirror((s) => {
+    b.box(s * 1.06, id === 'apex' ? 0.9 : 1.08, 0.75, 0.24, 0.13, 0.18, WHITE, MAT.PAINT);
+    b.box(s * 0.98, 0.34, 0, 0.12, 0.14, 1.85, TRIM);
+    b.box(s * 0.5, 0.45, id === 'brute' ? -2.42 : -2.3, 0.22, 0.14, 0.14, CHROME, MAT.METAL);
+  });
+  b.box(0, 0.34, -2.12, 1.55, 0.16, 0.4, TRIM);
+  b.box(0, 0.62, id === 'brute' ? -2.425 : -2.31, 0.52, 0.15, 0.03, hex('#d9dde5'));
+  b.box(0, 0.32, 2.2, 1.65, 0.08, 0.36, TRIM);
+  return b.build();
+}
+
+function addWheel(b: MeshBuilder, spokes: boolean, rim: Vec3 = CHROME) {
+  b.wheelDisc(0, 1, 0.76, 18, hex('#0d0e12'));
+  b.wheelDisc(0, 0.66, 0.8, 14, hex('#23262e'), MAT.METAL);
+  if (spokes) {
+    for (const x of [-0.42, 0.42]) {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2, da = 0.17;
+        const p = (r: number, t: number): Vec3 => [x, Math.sin(t) * r, Math.cos(t) * r];
+        if (x > 0) b.quad(p(0.1, a - da * 3), p(0.64, a - da * 0.6), p(0.64, a + da * 0.6), p(0.1, a + da * 3), rim, MAT.METAL);
+        else b.quad(p(0.1, a + da * 3), p(0.64, a + da * 0.6), p(0.64, a - da * 0.6), p(0.1, a - da * 3), rim, MAT.METAL);
+      }
+    }
+    b.wheelDisc(0, 0.16, 0.9, 8, hex('#ffb020'), MAT.METAL);
+  }
+}
+
+/** Unit-radius wheel with spokes so rotation is visible; scaled per car. */
+export function wheelMesh(): MeshData {
+  const b = new MeshBuilder();
+  addWheel(b, true);
+  return b.build();
+}
+
+/** Simpler civilian vehicles; wheels are baked in to keep draw calls low. */
+export function trafficMesh(kind: number): MeshData {
+  const b = new MeshBuilder();
+  const long = kind === 1 ? 2.35 : kind === 2 ? 1.85 : 2.15;
+  loft(b, [[-long, 0.42, 1.0, 0.9, 0.86], [long * 0.6, 0.38, 0.96, 0.92, 0.88], [long, 0.42, 0.74, 0.86, 0.76]], WHITE, MAT.PAINT);
+  if (kind === 1) {
+    loft(b, [[-long + 0.05, 0.98, 2.15, 0.88, 0.8], [0.75, 0.98, 2.15, 0.88, 0.8]], WHITE, MAT.PAINT);
+    loft(b, [[0.75, 0.98, 2.12, 0.86, 0.76], [1.5, 0.94, 1.0, 0.84, 0.8]], GLASS, MAT.GLASS);
+  } else {
+    const rear = kind === 2 ? -long + 0.08 : -1.5;
+    loft(b, [[rear, 0.98, 1.05, 0.84, 0.78], [rear + 0.45, 0.98, 1.6, 0.84, 0.66], [0.35, 0.96, 1.6, 0.84, 0.66], [1.1, 0.93, 0.98, 0.84, 0.78]], GLASS, MAT.GLASS);
+    loft(b, [[rear + 0.4, 1.595, 1.66, 0.68, 0.64], [0.38, 1.595, 1.66, 0.68, 0.64]], WHITE, MAT.PAINT);
+    if (kind === 3) b.box(0, 1.8, -0.35, 0.8, 0.24, 0.32, hex('#ffd22e'), MAT.GLOW);
+  }
+  for (const s of [-1, 1]) {
+    b.box(s * 0.55, 0.66, long + 0.01, 0.34, 0.14, 0.06, HEAD, MAT.GLOW);
+    b.box(s * 0.62, 0.8, -long - 0.02, 0.3, 0.18, 0.05, hex('#b3141c'), MAT.GLOW);
+  }
+  const base = b.build();
+  // Bake four wheels.
+  const w = new MeshBuilder();
+  addWheel(w, false);
+  const wheel = w.build().vertices;
+  const parts: number[] = Array.from(base.vertices);
+  for (const x of [-0.86, 0.86]) for (const z of [-long * 0.64, long * 0.64]) {
+    for (let i = 0; i < wheel.length; i += 10) {
+      parts.push(wheel[i] * 0.4 + x, wheel[i + 1] * 0.4 + 0.4, wheel[i + 2] * 0.4 + z, ...wheel.slice(i + 3, i + 10));
+    }
+  }
+  const vertices = new Float32Array(parts);
+  return { vertices, count: vertices.length / 10, center: [0, 1, 0], radius: 3.2 };
+}
+
+export const TRAFFIC_COLORS = ['#e8eaf0', '#2b3040', '#8f98a8', '#b8322c', '#245a9c', '#3c7d5a', '#d9a21b', '#6d4a8c'].map(hex);
+
+/** Studio floor and podium used by the garage. */
+export function podiumMesh(): MeshData {
+  const b = new MeshBuilder();
+  b.floor(-40, -40, 40, 40, -0.32, hex('#252938'), MAT.METAL);
+  b.cylinder(0, -0.32, 0, 4.1, 3.9, 0.3, 48, hex('#2a2e3e'), MAT.METAL);
+  b.cylinder(0, -0.2, 0, 4.18, 4.18, 0.05, 48, hex('#ff4d1f'), MAT.GLOW, false);
+  b.cylinder(0, -0.02, 0, 3.4, 3.38, 0.012, 48, hex('#353a4e'), MAT.METAL);
+  return b.build();
+}
+
+/** Checkpoint gate: a glowing pillar of light drawn additively. */
+export function beaconMesh(): MeshData {
+  const b = new MeshBuilder();
+  b.cylinder(0, 0, 0, 8.5, 8.5, 0.7, 36, [1, 1, 1], MAT.GLOW, false);
+  b.cylinder(0, 0.7, 0, 8.5, 8.5, 2.2, 36, [0.35, 0.35, 0.35], MAT.GLOW, false);
+  b.cylinder(0, 0, 0, 1.1, 1.1, 60, 12, [0.6, 0.6, 0.6], MAT.GLOW, false);
+  return b.build();
+}
+
+/** Arrow pointing along +Z. */
+export function arrowMesh(): MeshData {
+  const b = new MeshBuilder();
+  const c: Vec3 = [1, 1, 1];
+  b.tri([0, 0, 1.1], [-0.75, 0, 0], [0.75, 0, 0], c, MAT.GLOW);
+  b.box(0, 0, -0.45, 0.45, 0.08, 0.9, c, MAT.GLOW);
+  return b.build();
+}
+
+/** Nitro flame pointing along -Z. */
+export function flameMesh(): MeshData {
+  const b = new MeshBuilder();
+  for (const s of [-0.5, 0.5]) {
+    for (const [r, len, color] of [[0.17, 1.5, hex('#2f7dff')], [0.09, 0.9, hex('#c4f4ff')]] as const) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2, n = ((i + 1) / 8) * Math.PI * 2;
+        b.tri([s + Math.cos(a) * r, Math.sin(a) * r, 0], [s, 0, -len], [s + Math.cos(n) * r, Math.sin(n) * r, 0], color, MAT.GLOW);
+      }
+    }
+  }
+  return b.build();
+}
+
+/** Driver eye position (car space, +X is the left side) and the matching cabin shape. */
+export const COCKPIT: { [id: string]: { eye: Vec3; roof: number; hood: Sec[]; base: number } } = {
+  vortex: { eye: [0.38, 1.2, 0.0], roof: 1.43, base: 0.88, hood: [[0.8, 0.3, 0.88, 0.97, 0.86], [1.55, 0.3, 0.82, 1.01, 0.86], [2.1, 0.32, 0.68, 0.94, 0.76], [2.32, 0.36, 0.55, 0.76, 0.62]] },
+  apex: { eye: [0.4, 1.06, 0.0], roof: 1.27, base: 0.76, hood: [[0.8, 0.26, 0.76, 0.98, 0.84], [1.35, 0.26, 0.74, 1.06, 0.88], [2.05, 0.28, 0.54, 0.98, 0.76], [2.42, 0.28, 0.4, 0.78, 0.62]] },
+  brute: { eye: [0.38, 1.3, 0.0], roof: 1.58, base: 1.0, hood: [[0.8, 0.36, 1.0, 1.03, 0.95], [1.9, 0.36, 0.95, 1.05, 0.95], [2.42, 0.42, 0.82, 0.98, 0.9]] },
+};
+
+/** Interior seen from the driver's seat: hood (takes paint colour), dashboard, pillars and roof lining. */
+export function cockpitMesh(id: string): MeshData {
+  const b = new MeshBuilder();
+  const c = COCKPIT[id] ?? COCKPIT.vortex;
+  const dark = hex('#1a1c25'), soft = hex('#272a37'), stitch = hex('#4a4e5e');
+  loft(b, c.hood, WHITE, MAT.PAINT, WHITE, MAT.PAINT, false);
+  // Dashboard: sloped top, instrument hood above the driver, centre console.
+  const dy = c.base - 0.03;
+  b.quad([-1.0, dy - 0.2, 0.42], [1.0, dy - 0.2, 0.42], [1.0, dy, 0.9], [-1.0, dy, 0.9], soft);
+  b.box(0.4, dy - 0.02, 0.6, 0.55, 0.07, 0.28, dark);
+  b.box(0, dy - 0.16, 0.34, 0.3, 0.2, 0.9, dark);
+  b.box(0, dy + 0.005, 0.9, 2.0, 0.025, 0.04, stitch, MAT.METAL);
+  // A-pillars lean back from the dash corners to the roof; the roof header closes the frame.
+  for (const s of [-1, 1]) {
+    const x0 = s * 0.98, x1 = s * 0.7;
+    b.quad([x0 - s * 0.03, dy, 0.9], [x0 + s * 0.03, dy, 0.9], [x1 + s * 0.03, c.roof, 0.3], [x1 - s * 0.03, c.roof, 0.3], dark);
+  }
+  b.quad([-0.78, c.roof - 0.01, 0.3], [0.78, c.roof - 0.01, 0.3], [0.78, c.roof - 0.01, -0.9], [-0.78, c.roof - 0.01, -0.9], soft);
+  b.box(0, c.roof - 0.03, 0.3, 1.56, 0.06, 0.08, dark);
+  // Rear-view mirror hanging from the header.
+  b.box(0, c.roof - 0.08, 0.42, 0.025, 0.1, 0.025, dark);
+  b.box(0, c.roof - 0.15, 0.5, 0.18, 0.055, 0.035, dark);
+  b.box(0, c.roof - 0.15, 0.481, 0.16, 0.04, 0.005, hex('#8aa0bb'), MAT.GLASS);
+  // Side mirrors (housing takes the paint colour) and wiper blades.
+  for (const s of [-1, 1]) {
+    b.box(s * 1.04, dy - 0.01, 0.78, 0.12, 0.03, 0.04, dark);
+    b.box(s * 1.12, dy + 0.045, 0.78, 0.05, 0.09, 0.14, WHITE, MAT.PAINT);
+    b.box(s * 1.12, dy + 0.045, 0.708, 0.04, 0.075, 0.006, hex('#8aa0bb'), MAT.GLASS);
+  }
+  const hy = (z: number) => c.hood[0][2] + ((z - c.hood[0][0]) / (c.hood[1][0] - c.hood[0][0])) * (c.hood[1][2] - c.hood[0][2]);
+  b.box(0.3, hy(1.0) + 0.01, 1.0, 0.6, 0.01, 0.02, dark);
+  b.box(-0.4, hy(1.0) + 0.01, 1.0, 0.6, 0.01, 0.02, dark);
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) b.box(s * (0.32 + k * 0.07), hy(1.45) + 0.008, 1.45, 0.035, 0.016, 0.42, dark);
+  // Door tops and side window sills.
+  for (const s of [-1, 1]) b.box(s * 0.97, dy - 0.2, -0.25, 0.1, 0.34, 1.7, dark);
+  b.box(0, dy - 0.3, -1.2, 2.0, 0.4, 0.5, dark);
+  return b.build();
+}
+
+/** Steering wheel in the XY plane, facing the driver at -Z. Rotate it around Z to steer. */
+export function steeringWheelMesh(): MeshData {
+  const b = new MeshBuilder();
+  const dark = hex('#101116'), stitch = hex('#ff6a2b');
+  const R = 0.17, r = 0.145, t = 0.018, N = 28;
+  const p = (a: number, rad: number, z: number): Vec3 => [Math.cos(a) * rad, Math.sin(a) * rad, z];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, n = ((i + 1) / N) * Math.PI * 2;
+    b.quad(p(a, R, -t), p(n, R, -t), p(n, R, t), p(a, R, t), dark, MAT.METAL);
+    b.quad(p(n, r, -t), p(a, r, -t), p(a, r, t), p(n, r, t), dark, MAT.METAL);
+    b.quad(p(a, r, -t), p(n, r, -t), p(n, R, -t), p(a, R, -t), i === 0 ? stitch : dark);
+    b.quad(p(a, R, t), p(n, R, t), p(n, r, t), p(a, r, t), dark);
+  }
+  for (const a of [Math.PI, 0, -Math.PI / 2]) {
+    const ca = Math.cos(a), sa = Math.sin(a), w = 0.022;
+    b.quad([-sa * w, ca * w, -t], [sa * w, -ca * w, -t], [ca * r + sa * w, sa * r - ca * w, -t], [ca * r - sa * w, sa * r + ca * w, -t], dark);
+  }
+  b.cylinder(0, -0.04, 0, 0.05, 0.05, 0.08, 10, dark, MAT.METAL);
+  b.box(0, 0, 0, 0.1, 0.1, 0.03, dark, MAT.METAL);
+  return b.build();
+}
+
+const DIAL_R = 0.085;
+export const DIAL_X = 0.125;
+/** Speedometer (left) and tachometer (right): dark faces, bezels and glowing tick marks, in the XY plane facing -Z. */
+export function clusterMesh(): MeshData {
+  const b = new MeshBuilder();
+  const face = hex('#0a0b10'), ring = hex('#8d93a3'), tick = hex('#d8e4ff'), red = hex('#ff3b30');
+  const P = (cx: number, a: number, r: number, z: number): Vec3 => [cx + Math.cos(a) * r, Math.sin(a) * r, z];
+  const N = 36;
+  [-DIAL_X, DIAL_X].forEach((cx, d) => {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, n = ((i + 1) / N) * Math.PI * 2;
+      b.tri([cx, 0, 0], P(cx, a, DIAL_R, 0), P(cx, n, DIAL_R, 0), face);
+      b.quad(P(cx, a, DIAL_R, 0), P(cx, n, DIAL_R, 0), P(cx, n, DIAL_R + 0.007, -0.006), P(cx, a, DIAL_R + 0.007, -0.006), ring, MAT.METAL);
+    }
+    for (let k = 0; k <= 10; k++) {
+      // 270 degree sweep from lower left, clockwise.
+      const a = (225 - (k / 10) * 270) * (Math.PI / 180), w = 0.016;
+      const hot = d === 1 && k >= 8;
+      const big = k % 2 === 0;
+      const r0 = DIAL_R * (big ? 0.72 : 0.8), r1 = DIAL_R * 0.93;
+      const nx = -Math.sin(a) * w * 0.5, ny = Math.cos(a) * w * 0.5;
+      const p0 = P(cx, a, r0, -0.003), p1 = P(cx, a, r1, -0.003);
+      b.quad([p0[0] - nx, p0[1] - ny, -0.003], [p0[0] + nx, p0[1] + ny, -0.003], [p1[0] + nx, p1[1] + ny, -0.003], [p1[0] - nx, p1[1] - ny, -0.003], hot ? red : tick, MAT.GLOW);
+    }
+    b.cylinder(cx, 0, 0, 0, 0, 0, 3, face); // keeps the builder layout identical for both dials
+  });
+  return b.build();
+}
+
+/** Needle pointing up (+Y) from the dial centre. */
+export function needleMesh(): MeshData {
+  const b = new MeshBuilder();
+  const c: Vec3 = [1, 0.42, 0.12];
+  const len = DIAL_R * 0.86, w = 0.0045;
+  b.quad([-w, -0.012, 0], [w, -0.012, 0], [w * 0.4, len, 0], [-w * 0.4, len, 0], c, MAT.GLOW);
+  b.cylinder(0, 0, 0, 0.011, 0.011, 0.004, 8, hex('#c9ced8'), MAT.METAL);
+  return b.build();
+}
+
+/** Dash screen in car space; emissive, so it must be drawn with a white tint. */
+export function dashGlowMesh(id: string): MeshData {
+  const b = new MeshBuilder();
+  const c = COCKPIT[id] ?? COCKPIT.vortex;
+  const dy = c.base - 0.03;
+  b.box(0, dy + 0.05, 0.62, 0.2, 0.09, 0.004, hex('#1f6a96'), MAT.GLOW);
+  b.box(-0.05, dy + 0.05, 0.616, 0.05, 0.04, 0.003, hex('#d8963a'), MAT.GLOW);
+  return b.build();
+}

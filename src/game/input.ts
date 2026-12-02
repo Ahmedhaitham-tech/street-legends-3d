@@ -1,0 +1,79 @@
+import { Controls } from './physics';
+
+export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro';
+export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown';
+
+const HELD: { [code: string]: Action } = {
+  KeyW: 'throttle', ArrowUp: 'throttle', KeyS: 'brake', ArrowDown: 'brake',
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  Space: 'handbrake', ShiftLeft: 'nitro', ShiftRight: 'nitro',
+};
+const PRESSED: { [code: string]: Command } = {
+  KeyC: 'camera', Escape: 'pause', KeyP: 'pause', KeyR: 'reset',
+  Equal: 'zoomIn', NumpadAdd: 'zoomIn', Minus: 'zoomOut', NumpadSubtract: 'zoomOut',
+};
+
+/** Merges keyboard and touch state into one set of driving controls. */
+export class Input {
+  private keys = new Set<string>();
+  private touch = new Set<Action>();
+  /** True while driving, so keys are captured instead of scrolling or clicking. */
+  capture = false;
+  /** Manual gearbox: Shift+O / Shift+L change gear and nitro moves to N. */
+  manual = false;
+  onCommand: (c: Command) => void = () => {};
+
+  private down = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const gear = this.manual && e.shiftKey ? (e.code === 'KeyO' ? 'gearUp' : e.code === 'KeyL' ? 'gearDown' : undefined) : undefined;
+    const cmd = gear ?? PRESSED[e.code];
+    if (cmd) {
+      if (!e.repeat) this.onCommand(cmd);
+      e.preventDefault();
+    }
+    if (HELD[e.code] || e.code === 'KeyN') {
+      this.keys.add(e.code);
+      if (this.capture) e.preventDefault();
+    }
+  };
+  private up = (e: KeyboardEvent) => {
+    this.keys.delete(e.code);
+    if (this.capture && HELD[e.code]) e.preventDefault();
+  };
+  clear = () => {
+    this.keys.clear();
+    this.touch.clear();
+  };
+
+  attach() {
+    window.addEventListener('keydown', this.down);
+    window.addEventListener('keyup', this.up);
+    window.addEventListener('blur', this.clear);
+  }
+  detach() {
+    window.removeEventListener('keydown', this.down);
+    window.removeEventListener('keyup', this.up);
+    window.removeEventListener('blur', this.clear);
+  }
+
+  setTouch(a: Action, on: boolean) {
+    if (on) this.touch.add(a);
+    else this.touch.delete(a);
+  }
+
+  read(): Controls {
+    const action = (k: string) => {
+      if (this.manual && k.startsWith('Shift')) return undefined;
+      if (this.manual && k === 'KeyN') return 'nitro';
+      return HELD[k];
+    };
+    const on = (a: Action) => this.touch.has(a) || Array.from(this.keys).some((k) => action(k) === a);
+    return {
+      throttle: on('throttle') ? 1 : 0,
+      brake: on('brake') ? 1 : 0,
+      steer: (on('left') ? 1 : 0) - (on('right') ? 1 : 0),
+      handbrake: on('handbrake'),
+      nitro: on('nitro'),
+    };
+  }
+}

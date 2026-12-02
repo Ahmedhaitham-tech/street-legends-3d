@@ -1,0 +1,109 @@
+import { lineAt } from './world';
+
+export type Mode = 'free' | 'race' | 'speed';
+
+export interface Mission {
+  id: string;
+  mode: Mode;
+  name: string;
+  brief: string;
+  /** Race: checkpoint positions */
+  route?: [number, number][];
+  /** Race: starting seconds, plus bonus per checkpoint */
+  time: number;
+  bonus?: number;
+  /** Speed challenge */
+  target?: number;
+  hold?: number;
+  start: { x: number; z: number; yaw: number };
+  difficulty: 'Open' | 'Easy' | 'Medium' | 'Hard';
+}
+
+/** Junction coordinates by grid index (0..6). */
+const j = (i: number, k: number): [number, number] => [lineAt(i), lineAt(k)];
+/** Mid-block point, `i`/`k` may be halves. */
+const START = { x: -4.5, z: -50, yaw: 0 };
+
+export const MISSIONS: Mission[] = [
+  { id: 'free', mode: 'free', name: 'Free Drive', brief: 'Explore the whole city. No timer, no limits.', time: 0, start: START, difficulty: 'Open' },
+  {
+    id: 'race-downtown', mode: 'race', name: 'Downtown Sprint', brief: '8 checkpoints through the city centre.', difficulty: 'Easy',
+    time: 22, bonus: 10, start: START,
+    route: [j(3, 3), j(3, 4), j(4, 4), j(5, 4), j(5, 3), j(5, 2), j(4, 2), j(3, 2)],
+  },
+  {
+    id: 'race-ring', mode: 'race', name: 'City Ring', brief: '12 checkpoints on a fast lap of the outer roads.', difficulty: 'Medium',
+    time: 24, bonus: 9, start: { x: -304.5, z: -250, yaw: 0 },
+    route: [j(0, 2), j(0, 4), j(0, 6), j(2, 6), j(4, 6), j(6, 6), j(6, 4), j(6, 2), j(6, 0), j(4, 0), j(2, 0), j(0, 0)],
+  },
+  {
+    id: 'race-zigzag', mode: 'race', name: 'Zigzag Legend', brief: '14 checkpoints and a corner at almost every one.', difficulty: 'Hard',
+    time: 18, bonus: 7, start: { x: -204.5, z: -250, yaw: 0 },
+    route: [j(1, 1), j(2, 1), j(2, 2), j(3, 2), j(3, 3), j(4, 3), j(4, 4), j(5, 4), j(5, 5), j(4, 5), j(3, 5), j(3, 4), j(2, 4), j(1, 4)],
+  },
+  { id: 'speed-100', mode: 'speed', name: 'Warm Up', brief: 'Reach 110 km/h and hold it for 4 seconds.', difficulty: 'Easy', time: 60, target: 110, hold: 4, start: { x: -4.5, z: -250, yaw: 0 } },
+  { id: 'speed-150', mode: 'speed', name: 'Velocity', brief: 'Reach 150 km/h and hold it for 5 seconds.', difficulty: 'Medium', time: 60, target: 150, hold: 5, start: { x: -4.5, z: -295, yaw: 0 } },
+  { id: 'speed-190', mode: 'speed', name: 'Redline', brief: 'Reach 190 km/h and hold it for 5 seconds. Use nitro!', difficulty: 'Hard', time: 75, target: 190, hold: 5, start: { x: -4.5, z: -295, yaw: 0 } },
+];
+
+export const missionById = (id: string) => MISSIONS.find((m) => m.id === id) ?? MISSIONS[0];
+export const CHECKPOINT_RADIUS = 10;
+
+export interface Progress {
+  mission: Mission;
+  index: number;
+  timeLeft: number;
+  elapsed: number;
+  holding: number;
+  topSpeed: number;
+  distance: number;
+  status: 'running' | 'won' | 'lost';
+}
+
+export function startMission(mission: Mission): Progress {
+  return { mission, index: 0, timeLeft: mission.time, elapsed: 0, holding: 0, topSpeed: 0, distance: 0, status: 'running' };
+}
+
+/** Advance mission rules. Returns an event for sound and messages. */
+export function stepMission(p: Progress, car: { x: number; z: number }, kmh: number, dt: number): 'checkpoint' | 'won' | 'lost' | null {
+  if (p.status !== 'running') return null;
+  const m = p.mission;
+  p.elapsed += dt;
+  p.distance += (kmh / 3.6) * dt;
+  p.topSpeed = Math.max(p.topSpeed, kmh);
+  if (m.mode === 'free') return null;
+  p.timeLeft = Math.max(0, p.timeLeft - dt);
+  let event: 'checkpoint' | null = null;
+  if (m.mode === 'race') {
+    const cp = m.route![p.index];
+    if (Math.hypot(car.x - cp[0], car.z - cp[1]) < CHECKPOINT_RADIUS) {
+      p.index++;
+      if (p.index >= m.route!.length) {
+        p.status = 'won';
+        return 'won';
+      }
+      p.timeLeft += m.bonus!;
+      event = 'checkpoint';
+    }
+  } else {
+    if (kmh >= m.target!) p.holding = Math.min(m.hold!, p.holding + dt);
+    else p.holding = Math.max(0, p.holding - dt * 2.5);
+    if (p.holding >= m.hold! - 1e-6) {
+      p.status = 'won';
+      return 'won';
+    }
+  }
+  if (p.timeLeft <= 0) {
+    p.status = 'lost';
+    return 'lost';
+  }
+  return event;
+}
+
+export function stars(p: Progress): number {
+  if (p.status !== 'won') return 0;
+  const left = p.timeLeft;
+  if (p.mission.mode === 'race') return left > 28 ? 3 : left > 14 ? 2 : 1;
+  const spare = left / p.mission.time;
+  return spare > 0.68 ? 3 : spare > 0.4 ? 2 : 1;
+}

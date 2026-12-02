@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" rx="96" fill="#f6e7d4"/>
+<g transform="translate(86,86) ">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f5e"/><stop offset=".55" stop-color="#b9577a"/><stop offset="1" stop-color="#ff9a5c"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe3a3"/><stop offset="1" stop-color="#ff7a45"/></linearGradient>
+    <clipPath id="c"><circle cx="170" cy="170" r="160"/></clipPath>
+  </defs>
+  <circle cx="170" cy="170" r="168" fill="#fff4e6"/>
+  <g clip-path="url(#c)">
+    <rect width="340" height="340" fill="url(#sky)"/>
+    <circle cx="170" cy="168" r="78" fill="url(#sun)"/>
+    <g fill="#1b1e3f"><rect x="40" y="170" width="32" height="90"/><rect x="76" y="140" width="38" height="120"/><rect x="118" y="182" width="30" height="80"/><rect x="192" y="176" width="30" height="84"/><rect x="226" y="132" width="40" height="130"/><rect x="270" y="168" width="34" height="92"/></g>
+    <g fill="#ffd9a0" opacity=".9"><rect x="84" y="152" width="6" height="8"/><rect x="98" y="168" width="6" height="8"/><rect x="236" y="146" width="6" height="8"/><rect x="250" y="164" width="6" height="8"/></g>
+    <polygon points="0,340 0,258 340,258 340,340" fill="#15172e"/>
+    <polygon points="126,258 214,258 340,340 0,340" fill="#262a4d"/>
+    <g fill="#fff4e6"><polygon points="167,262 173,262 174,274 166,274"/><polygon points="165,282 175,282 177,300 163,300"/><polygon points="161,310 179,310 183,340 157,340"/></g>
+  </g>
+  <circle cx="170" cy="170" r="160" fill="none" stroke="#1b1e3f" stroke-width="6"/>
+</g></svg>
