@@ -45,6 +45,11 @@ function drawMap(game: Game, canvas: HTMLCanvasElement, dpr: number) {
     const [x, y] = screen(t.x, t.z);
     if (Math.hypot(x - R, y - R) < R) ctx.fillRect(x - 1.6, y - 1.6, 3.2, 3.2);
   }
+  ctx.fillStyle = '#e8d9b0';
+  for (const q of game.peds.list) {
+    const [x, y] = screen(q.x, q.z);
+    if (Math.hypot(x - R, y - R) < R) ctx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+  }
   const p = game.progress;
   if (p && p.mission.mode === 'race') {
     const route = p.mission.route!;

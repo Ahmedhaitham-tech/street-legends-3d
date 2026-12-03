@@ -9,6 +9,8 @@ import {
 } from './cars';
 import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
 import { Traffic, signalUniform } from './traffic';
+import { Pedestrians, PedHit, PedPose, pose as pedPose } from './pedestrians';
+import { VARIANTS, SHIRTS, PANTS, torsoMesh, armMesh, legMesh, SKINS } from './peopleMesh';
 import { ChaseCamera, CAMERA_MODES } from './camera';
 import { Input, Command } from './input';
 import { GameAudio } from './audio';
@@ -25,6 +27,8 @@ export interface Hud {
 
 export interface Result {
   mission: Mission; won: boolean; stars: number; time: number; topSpeed: number; distance: number; newBest: boolean; best: number;
+  /** Pedestrians knocked over during the run */
+  hits: number;
 }
 
 export interface Hooks {
@@ -52,6 +56,7 @@ export class Game {
   paused = false;
   car: CarState = createCar(-4.5, -50, 0);
   traffic: Traffic;
+  peds: Pedestrians;
   progress: Progress | null = null;
   mission: Mission = MISSIONS[0];
   time = 0;
@@ -75,6 +80,15 @@ export class Game {
   private cluster: GpuMesh;
   private needle: GpuMesh;
   private kinds: GpuMesh[];
+  private pedTorso: GpuMesh[];
+  private pedArm: GpuMesh[];
+  private pedLeg: GpuMesh;
+  private pedM: Mat4[][] = [];
+  private pedLocal = mat4();
+  private pedPose: PedPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, legL: 0, legR: 0, armL: 0, armR: 0, armLz: 0, armRz: 0 };
+  private pedHitBuf: PedHit[] = [];
+  private lastHorn = -9;
+  private lastBumpToast = -9;
   private m = Array.from({ length: 16 }, () => mat4());
   private trafficM: Mat4[] = [];
   private lostContext = false;
@@ -97,8 +111,12 @@ export class Game {
     this.cluster = this.renderer.upload(clusterMesh());
     this.needle = this.renderer.upload(needleMesh());
     this.kinds = [0, 1, 2, 3].map((k) => this.renderer.upload(trafficMesh(k)));
+    this.pedTorso = VARIANTS.map((v) => this.renderer.upload(torsoMesh(v)));
+    this.pedArm = SKINS.map((_, i) => this.renderer.upload(armMesh(i)));
+    this.pedLeg = this.renderer.upload(legMesh());
     this.traffic = new Traffic(this.trafficCount());
     this.trafficM = this.traffic.cars.map(() => mat4());
+    this.peds = new Pedestrians(this.pedCount(), 31, { x: -4.5, z: -50 }, this.world.colliders);
     this.applySettings();
     this.input.onCommand = (c) => this.command(c);
     this.input.attach();
@@ -123,6 +141,10 @@ export class Game {
   }
   private trafficCount() {
     return { off: 0, light: 12, normal: 28 }[this.save.settings.traffic];
+  }
+
+  private pedCount() {
+    return { off: 0, few: 30, many: 70 }[this.save.settings.people];
   }
 
   applySettings() {
@@ -160,6 +182,7 @@ export class Game {
   private newTraffic(avoid = { x: -4.5, z: -50 }, cap = Infinity) {
     this.traffic = new Traffic(Math.min(this.trafficCount(), cap), 7 + this.frames % 5, avoid);
     this.trafficM = this.traffic.cars.map(() => mat4());
+    this.peds = new Pedestrians(this.pedCount(), 31 + (this.frames % 5), avoid, this.world.colliders);
   }
 
   start(id: string) {
@@ -222,6 +245,11 @@ export class Game {
       const s = this.save.settings;
       s.camDistance = clamp(s.camDistance + (c === 'zoomIn' ? -1 : 1), 5, 14);
       this.persist();
+    } else if (c === 'horn') {
+      if (this.time - this.lastHorn < 0.45) return;
+      this.lastHorn = this.time;
+      this.audio.play('horn');
+      this.peds.honk(this.car);
     } else if (c === 'gearUp' || c === 'gearDown') {
       if (!shiftGear(this.car, this.spec, c === 'gearUp' ? 1 : -1)) this.toast(c === 'gearUp' ? 'Cannot shift up' : 'Slow down first');
     }
@@ -261,7 +289,8 @@ export class Game {
     }
     if (this.scene === 'attract') {
       this.time += dt;
-      this.traffic.update(dt, this.time, null);
+      this.peds.update(dt, this.time, null);
+      this.traffic.update(dt, this.time, null, this.peds.inRoad);
       this.audio.update(null, 0);
       return;
     }
@@ -291,7 +320,10 @@ export class Game {
       this.acc -= STEP;
       this.time += STEP;
       stepCar(car, spec, controls, this.world.colliders, STEP);
-      this.traffic.update(STEP, this.time, car);
+      this.pedHitBuf.length = 0;
+      const bumped = this.peds.update(STEP, this.time, car, this.pedHitBuf);
+      if (bumped.length) this.onPedHit(bumped[0]);
+      this.traffic.update(STEP, this.time, car, this.peds.inRoad);
       const hit = this.traffic.collide(car);
       if (hit > car.impact) car.impact = hit;
       if (live && this.progress) this.missionStep(STEP);
@@ -310,6 +342,15 @@ export class Game {
     this.audio.setInterior(this.cam.mode === 2);
     this.audio.update(this.paused ? null : car, controls.throttle);
     this.updateHud();
+  }
+
+  private onPedHit(h: PedHit) {
+    this.audio.play('thud');
+    this.cam.bump(Math.min(8, 2 + h.speed * 0.2));
+    if (this.time - this.lastBumpToast > 4) {
+      this.lastBumpToast = this.time;
+      this.toast('Watch out for people!');
+    }
   }
 
   private missionStep(dt: number) {
@@ -343,7 +384,7 @@ export class Game {
     this.input.capture = false;
     this.hooks.result({
       mission: p.mission, won, stars: st, time: p.elapsed, topSpeed: p.topSpeed, distance: p.distance, newBest,
-      best: this.save.records[p.mission.id]?.best ?? 0,
+      best: this.save.records[p.mission.id]?.best ?? 0, hits: this.peds.hits,
     });
   }
 
@@ -410,6 +451,31 @@ export class Game {
   }
   private wheelMats = [mat4(), mat4(), mat4(), mat4()];
 
+  /** People: torso with head, two arms and two legs each, all hung from the hip pose. */
+  private pedItems(items: DrawItem[], car: CarState) {
+    const list = this.peds.list;
+    while (this.pedM.length < list.length) this.pedM.push([mat4(), mat4(), mat4(), mat4(), mat4()]);
+    const L = this.pedLocal, z = this.pedPose;
+    for (let k = 0; k < list.length; k++) {
+      const p = list[k];
+      if (Math.abs(p.x - car.x) > 115 || Math.abs(p.z - car.z) > 115) continue;
+      pedPose(p, this.time, z);
+      const M = this.pedM[k];
+      const v = VARIANTS[p.variant];
+      const shirt = SHIRTS[p.shirt], pants = PANTS[p.pants];
+      compose(M[0], z.x, z.y, z.z, z.yaw, z.pitch, z.roll);
+      items.push({ mesh: this.pedTorso[p.variant], model: M[0], tint: shirt });
+      compose(L, 0.255, 0.55, 0, 0, z.armL, z.armLz);
+      items.push({ mesh: this.pedArm[v.skin], model: multiply(M[1], M[0], L), tint: shirt });
+      compose(L, -0.255, 0.55, 0, 0, z.armR, z.armRz);
+      items.push({ mesh: this.pedArm[v.skin], model: multiply(M[2], M[0], L), tint: shirt });
+      compose(L, 0.1, 0, 0, 0, z.legL, 0);
+      items.push({ mesh: this.pedLeg, model: multiply(M[3], M[0], L), tint: pants });
+      compose(L, -0.1, 0, 0, 0, z.legR, 0);
+      items.push({ mesh: this.pedLeg, model: multiply(M[4], M[0], L), tint: pants });
+    }
+  }
+
   private draw() {
     const r = this.renderer;
     const cw = this.canvas.clientWidth, aspect = cw / Math.max(1, this.canvas.clientHeight);
@@ -450,6 +516,7 @@ export class Game {
       if (Math.hypot(tc.x - car.x, tc.z - car.z) > 320) return;
       items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
     });
+    this.pedItems(items, car);
     if (car.boosting && !inside) {
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
       glow.push({ mesh: this.flame, model: compose(this.m[10], car.x - s * 2.35, car.y + 0.45, car.z - c * 2.35, car.yaw), alpha: 0.5 + Math.random() * 0.4 });

@@ -4,7 +4,7 @@ import { LINES, SPACING, ROAD_HW, LANE, lineAt, HALF } from './world';
 import { CarState, contact, CAR_OFFSETS, CAR_RADIUS } from './physics';
 
 export type SignalColor = 0 | 1 | 2; // red, yellow, green
-const GREEN = 9, YELLOW = 2.5, ALLRED = 1.5;
+export const GREEN = 9, YELLOW = 2.5, ALLRED = 1.5;
 export const CYCLE = 2 * (GREEN + YELLOW + ALLRED);
 
 export function signalState(t: number): { ns: SignalColor; ew: SignalColor } {
@@ -12,6 +12,17 @@ export function signalState(t: number): { ns: SignalColor; ew: SignalColor } {
   const half = CYCLE / 2;
   const color = (q: number): SignalColor => (q < GREEN ? 2 : q < GREEN + YELLOW ? 1 : 0);
   return p < half ? { ns: color(p), ew: 0 } : { ns: 0, ew: color(p - half) };
+}
+
+/**
+ * Seconds until cars on this road axis next get a non-red light (0 if they have one now).
+ * 'ns' = cars driving along z, 'ew' = cars driving along x.
+ */
+export function redRemaining(t: number, axis: 'ns' | 'ew'): number {
+  const p = ((t % CYCLE) + CYCLE) % CYCLE;
+  const half = CYCLE / 2, g = GREEN + YELLOW;
+  if (axis === 'ns') return p >= g ? CYCLE - p : 0;
+  return p >= half + g ? CYCLE - p + half : p < half ? half - p : 0;
 }
 
 /** Values for the shader uniform: NS red/yellow/green, EW red/yellow/green. */
@@ -59,6 +70,7 @@ function lanePoint(a: Node, b: Node, s: number): Pt {
 export class Traffic {
   cars: TrafficCar[] = [];
   private r: () => number;
+  private obstacles: { x: number; z: number }[] = [];
 
   constructor(count: number, seed = 7, avoid: Pt = { x: 0, z: -50 }) {
     this.r = rng(seed);
@@ -114,9 +126,14 @@ export class Traffic {
     return best;
   }
 
-  update(dt: number, time: number, player: { x: number; z: number } | null) {
+  /** `people` are pedestrians standing in the road; cars stop for them. */
+  update(dt: number, time: number, player: { x: number; z: number } | null, people: { x: number; z: number }[] = []) {
     const signals = signalState(time);
-    const obstacles: { x: number; z: number }[] = player ? [...this.cars, player] : this.cars;
+    const obstacles = this.obstacles;
+    obstacles.length = 0;
+    for (const c of this.cars) obstacles.push(c);
+    if (player) obstacles.push(player);
+    for (const p of people) obstacles.push(p);
     for (const c of this.cars) {
       let target = c.turning ? Math.min(c.cruise, 7.5) : c.cruise;
       if (!c.turning) {

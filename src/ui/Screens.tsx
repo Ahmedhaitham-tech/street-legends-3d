@@ -34,7 +34,7 @@ export function MainMenu({ go, play }: { go: (s: 'select' | 'garage' | 'settings
         <Btn id="garage" onClick={() => go('garage')} sub={game.spec.name}>Garage</Btn>
         <Btn id="settings" onClick={() => go('settings')} sub="Sound · graphics · controls">Settings</Btn>
       </nav>
-      <p className="tip">WASD / arrows drive · Space handbrake · Shift nitro · C camera · Esc pause</p>
+      <p className="tip">WASD / arrows drive · Space handbrake · Shift nitro · H horn · C camera · Esc pause</p>
     </section>
   );
 }
@@ -167,12 +167,13 @@ export function Settings({ back, bump }: { back: () => void; bump: () => void })
       <Seg label="Gearbox" value={s.transmission} options={[['auto', 'Automatic'], ['manual', 'Manual']]} onChange={(v) => set({ transmission: v })} />
       <Slider label="Camera distance" value={s.camDistance} min={5} max={14} step={1} onChange={(v) => set({ camDistance: v })} show={s.camDistance + ' m'} />
       <Seg label="Traffic" value={s.traffic} options={[['off', 'Off'], ['light', 'Light'], ['normal', 'Normal']]} onChange={(v) => set({ traffic: v })} />
+      <Seg label="People" value={s.people} options={[['off', 'Off'], ['few', 'Few'], ['many', 'Many']]} onChange={(v) => set({ people: v })} />
       <h3>Graphics</h3>
       <Seg label="Quality" value={s.quality} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]} onChange={(v) => set({ quality: v })} />
-      <p className="tip">Low turns off shadows and lowers resolution. Use it on phones and older laptops. Traffic changes apply the next time you start.</p>
+      <p className="tip">Low turns off shadows and lowers resolution. Use it on phones and older laptops. Traffic and people changes apply the next time you start.</p>
       <h3>Controls</h3>
       <table className="keys"><tbody>
-        {[['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, then reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', s.transmission === 'manual' ? 'Gear change (with O / L)' : 'Nitro'], ['Shift + O / L', 'Manual: gear up / down (nitro is N)'], ['C', 'Change camera'], ['R', 'Reset onto the road'], ['+ / −', 'Camera distance'], ['Esc', 'Pause']].map(([k, v]) => (
+        {[['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, then reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', s.transmission === 'manual' ? 'Gear change (with O / L)' : 'Nitro'], ['Shift + O / L', 'Manual: gear up / down (nitro is N)'], ['H', 'Horn (people wave, jump or shake a fist)'], ['C', 'Change camera'], ['R', 'Reset onto the road'], ['+ / −', 'Camera distance'], ['Esc', 'Pause']].map(([k, v]) => (
           <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>
         ))}
       </tbody></table>
@@ -206,6 +207,7 @@ export function ResultScreen({ r, retry, next, quit }: { r: Result; retry: () =>
           <div><dt>Time</dt><dd>{fmtTime(r.time)}</dd></div>
           <div><dt>Top speed</dt><dd>{Math.round(r.topSpeed)} km/h</dd></div>
           <div><dt>Distance</dt><dd>{(r.distance / 1000).toFixed(2)} km</dd></div>
+          {r.hits > 0 && <div><dt>People bumped</dt><dd>{r.hits}</dd></div>}
           {r.won && <div><dt>Best</dt><dd>{fmtTime(r.best)}{r.newBest ? ' · NEW' : ''}</dd></div>}
         </dl>
         <Btn id="retry" kind="primary" onClick={retry}>{r.won ? 'Play Again' : 'Try Again'}</Btn>

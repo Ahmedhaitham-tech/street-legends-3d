@@ -42,6 +42,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
   return (
     <div className="touch">
       <Tap className="pausebtn" label="Pause" onTap={onPause}>II</Tap>
+      <Tap className="hornbtn" label="Horn" onTap={() => game.input.onCommand('horn')}>HORN</Tap>
       <Tap className="cambtn" label="Change camera" onTap={() => game.input.onCommand('camera')}>CAM</Tap>
       <div className="steer">
         <Hold game={game} action="left" className="steerbtn" label="Steer left">◀</Hold>

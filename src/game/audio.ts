@@ -1,7 +1,7 @@
 // Every sound is synthesised with Web Audio, so there are no audio files to break.
 import { CarState } from './physics';
 
-export type Sfx = 'click' | 'hover' | 'beep' | 'go' | 'checkpoint' | 'win' | 'lose' | 'crash' | 'save';
+export type Sfx = 'click' | 'hover' | 'beep' | 'go' | 'checkpoint' | 'win' | 'lose' | 'crash' | 'save' | 'horn' | 'thud';
 
 interface Graph {
   ctx: AudioContext;
@@ -188,6 +188,14 @@ export class GameAudio {
       case 'checkpoint': this.tone(740, 0.12, 0.3); this.tone(1110, 0.22, 0.3, 'triangle', 0.08); break;
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 0.28, 'triangle', i * 0.12)); break;
       case 'lose': [392, 311, 233].forEach((f, i) => this.tone(f, 0.4, 0.25, 'sawtooth', i * 0.18)); break;
+      case 'horn':
+        this.tone(415, 0.5, 0.17, 'sawtooth');
+        this.tone(523, 0.5, 0.14, 'sawtooth');
+        break;
+      case 'thud':
+        this.burst(900, 140, 0.1, 0.3);
+        this.tone(130, 0.18, 0.28, 'sine', 0, 48);
+        break;
       case 'crash': {
         const s = Math.min(1, strength / 22);
         this.burst(2600, 120, 0.2 + s * 0.35, 0.25 + s * 0.6);

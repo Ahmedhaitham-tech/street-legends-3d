@@ -11,6 +11,7 @@ export interface Settings {
   quality: 'low' | 'medium' | 'high';
   camDistance: number;
   traffic: 'off' | 'light' | 'normal';
+  people: 'off' | 'few' | 'many';
 }
 export interface Record_ { stars: number; best: number }
 export interface Save {
@@ -25,7 +26,7 @@ const KEY = 'street-legends-3d.v1';
 export function defaultSave(mobile = false): Save {
   return {
     garage: { car: CARS[0].id, color: PAINTS[0] },
-    settings: { volume: 0.7, engine: 0.7, muted: false, transmission: 'auto', quality: mobile ? 'low' : 'medium', camDistance: 8, traffic: 'normal' },
+    settings: { volume: 0.7, engine: 0.7, muted: false, transmission: 'auto', quality: mobile ? 'low' : 'medium', camDistance: 8, traffic: 'normal', people: mobile ? 'few' : 'many' },
     records: {},
     lastMission: 'free',
   };
@@ -46,6 +47,7 @@ export function parseSave(text: string | null, mobile = false): Save {
     if (['auto', 'manual'].includes(t.transmission)) d.settings.transmission = t.transmission;
     if (['low', 'medium', 'high'].includes(t.quality)) d.settings.quality = t.quality;
     if (['off', 'light', 'normal'].includes(t.traffic)) d.settings.traffic = t.traffic;
+    if (['off', 'few', 'many'].includes(t.people)) d.settings.people = t.people;
     if (Number.isFinite(t.camDistance)) d.settings.camDistance = clamp(t.camDistance, 5, 14);
     for (const m of MISSIONS) {
       const r = s.records?.[m.id];

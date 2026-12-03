@@ -120,6 +120,7 @@ void main(){
   else if (vMat == 3) { base *= uTint; spec = 90.0; gloss = 0.30; }
   else if (vMat == 4) { spec = 120.0; gloss = 0.45; }
   else if (vMat == 13) { spec = 40.0; gloss = 0.22; }
+  else if (vMat == 14) { base *= uTint; }
   else if (vMat == 5) {
     float g = hash(floor(vPos.xz * 5.0));
     float patchy = hash(floor(vPos.xz / 6.0));

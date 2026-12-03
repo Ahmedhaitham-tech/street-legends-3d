@@ -1,13 +1,19 @@
 // Functional tests in a real browser: node tests/functional.cjs <out-dir>
 const { chromium } = require('playwright');
 const out = process.argv[2] || '.';
-const URL = 'file:///home/claude/street-legends-3d/dist/street-legends-3d.html';
+// Served over http like GitHub Pages: file:// pages can lose localStorage across a quick reload in headless Chromium.
+const http = require('http'), fs = require('fs'), path = require('path');
+const FILE = path.join(__dirname, '..', 'dist', 'street-legends-3d.html');
+const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(fs.readFileSync(FILE)); });
+let URL = '';
 const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'];
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { (cond ? pass++ : fail++); console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 const G = (p, fn, arg) => p.evaluate(fn, arg);
 
 (async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  URL = 'http://127.0.0.1:' + server.address().port + '/';
   const b = await chromium.launch({ args: ARGS });
   const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
   const p = await ctx.newPage();
@@ -112,7 +118,7 @@ const G = (p, fn, arg) => p.evaluate(fn, arg);
   // ---- garage + settings persistence across reload
   await p.click('#garage'); await wait(500); await p.click('#car-brute'); await p.click('.swatch:nth-child(6)'); await p.click('#save'); await wait(900);
   await p.click('#settings'); await wait(300); await p.click('button[aria-pressed]:has-text("Manual")'); await p.click('#back');
-  await p.reload(); await p.waitForSelector('#play'); await wait(800);
+  await p.reload(); await p.waitForSelector('#play'); await p.waitForFunction(() => !!window.__game); await wait(800);
   const sv = await G(p, () => JSON.parse(localStorage.getItem('street-legends-3d.v1')));
   ok('garage car + color persist after reload', sv.garage.car === 'brute' && sv.garage.color === '#1657ff', JSON.stringify(sv.garage));
   ok('gearbox setting persists after reload', sv.settings.transmission === 'manual' && (await st()).manual === true);
@@ -126,4 +132,6 @@ const G = (p, fn, arg) => p.evaluate(fn, arg);
   ok('no browser errors during the whole run', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();
-})().catch((e) => { console.log('TEST CRASH', e.stack); process.exit(1); });
+  server.close();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('TEST CRASH', e.stack); server.close(); process.exit(1); });

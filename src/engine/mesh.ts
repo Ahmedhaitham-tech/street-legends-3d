@@ -16,6 +16,8 @@ export const MAT = {
   SIG_EW_Y: 11,
   SIG_EW_G: 12,
   METAL: 13,
+  /** Matte cloth that takes the item tint (clothes on pedestrians). */
+  FABRIC: 14,
 } as const;
 
 /** Vertex layout: position(3) normal(3) color(3) material(1) */

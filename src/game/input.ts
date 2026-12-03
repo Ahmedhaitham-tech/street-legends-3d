@@ -1,7 +1,7 @@
 import { Controls } from './physics';
 
 export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro';
-export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown';
+export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown' | 'horn';
 
 const HELD: { [code: string]: Action } = {
   KeyW: 'throttle', ArrowUp: 'throttle', KeyS: 'brake', ArrowDown: 'brake',
@@ -9,7 +9,7 @@ const HELD: { [code: string]: Action } = {
   Space: 'handbrake', ShiftLeft: 'nitro', ShiftRight: 'nitro',
 };
 const PRESSED: { [code: string]: Command } = {
-  KeyC: 'camera', Escape: 'pause', KeyP: 'pause', KeyR: 'reset',
+  KeyC: 'camera', KeyH: 'horn', Escape: 'pause', KeyP: 'pause', KeyR: 'reset',
   Equal: 'zoomIn', NumpadAdd: 'zoomIn', Minus: 'zoomOut', NumpadSubtract: 'zoomOut',
 };
 
