@@ -126,4 +126,4 @@ const G = (p, fn, arg) => p.evaluate(fn, arg);
   ok('no browser errors during the whole run', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();
-})().catch((e) => { console.log('TEST CRASH', e.message); process.exit(1); });
+})().catch((e) => { console.log('TEST CRASH', e.stack); process.exit(1); });
