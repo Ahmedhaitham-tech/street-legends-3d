@@ -176,8 +176,12 @@ export class GameAudio {
     this.tone(90, 0.5, 0.18, 'sawtooth', 0, 340);
   }
 
+  /** Lets other systems (vibration) react to sounds. */
+  hook: ((name: Sfx, strength: number) => void) | null = null;
+
   play(name: Sfx, strength = 1) {
     this.played[name] = (this.played[name] ?? 0) + 1;
+    this.hook?.(name, strength);
     if (!this.g) return;
     switch (name) {
       case 'click': this.tone(520, 0.09, 0.22, 'square', 0, 880); break;

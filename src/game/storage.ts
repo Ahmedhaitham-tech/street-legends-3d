@@ -12,6 +12,13 @@ export interface Settings {
   camDistance: number;
   traffic: 'off' | 'light' | 'normal';
   people: 'off' | 'few' | 'many';
+  /** Phone and tablet */
+  steering: 'buttons' | 'tilt';
+  tiltSens: number;
+  haptics: boolean;
+  controlSize: 'small' | 'medium' | 'large';
+  leftHand: boolean;
+  fullscreen: boolean;
 }
 export interface Record_ { stars: number; best: number }
 export interface Save {
@@ -26,7 +33,8 @@ const KEY = 'street-legends-3d.v1';
 export function defaultSave(mobile = false): Save {
   return {
     garage: { car: CARS[0].id, color: PAINTS[0] },
-    settings: { volume: 0.7, engine: 0.7, muted: false, transmission: 'auto', quality: mobile ? 'low' : 'medium', camDistance: 8, traffic: 'normal', people: mobile ? 'few' : 'many' },
+    settings: { volume: 0.7, engine: 0.7, muted: false, transmission: 'auto', quality: mobile ? 'low' : 'medium', camDistance: 8, traffic: 'normal', people: mobile ? 'few' : 'many',
+      steering: 'buttons', tiltSens: 1, haptics: true, controlSize: 'medium', leftHand: false, fullscreen: true },
     records: {},
     lastMission: 'free',
   };
@@ -48,6 +56,12 @@ export function parseSave(text: string | null, mobile = false): Save {
     if (['low', 'medium', 'high'].includes(t.quality)) d.settings.quality = t.quality;
     if (['off', 'light', 'normal'].includes(t.traffic)) d.settings.traffic = t.traffic;
     if (['off', 'few', 'many'].includes(t.people)) d.settings.people = t.people;
+    if (['buttons', 'tilt'].includes(t.steering)) d.settings.steering = t.steering;
+    if (Number.isFinite(t.tiltSens)) d.settings.tiltSens = clamp(t.tiltSens, 0.5, 1.8);
+    if (typeof t.haptics === 'boolean') d.settings.haptics = t.haptics;
+    if (['small', 'medium', 'large'].includes(t.controlSize)) d.settings.controlSize = t.controlSize;
+    if (typeof t.leftHand === 'boolean') d.settings.leftHand = t.leftHand;
+    if (typeof t.fullscreen === 'boolean') d.settings.fullscreen = t.fullscreen;
     if (Number.isFinite(t.camDistance)) d.settings.camDistance = clamp(t.camDistance, 5, 14);
     for (const m of MISSIONS) {
       const r = s.records?.[m.id];

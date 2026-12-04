@@ -3,6 +3,9 @@ import { Btn, Logo, Stars, fmtTime, useGame } from './common';
 import { CARS, PAINTS } from '../game/cars';
 import { MISSIONS, Mode, missionById } from '../game/missions';
 import type { Result } from '../game/Game';
+import { Haptics, fullscreenSupported } from '../game/device';
+import { isTouchDevice } from './Touch';
+import { usePwa, promptInstall, isStandalone, isIos } from './pwa';
 
 const MODES: { id: Mode; name: string; blurb: string }[] = [
   { id: 'free', name: 'Free Drive', blurb: 'No timer. Just you and the city.' },
@@ -151,6 +154,9 @@ function Seg<T extends string>({ label, value, options, onChange }: { label: str
 export function Settings({ back, bump }: { back: () => void; bump: () => void }) {
   const game = useGame();
   const s = game.save.settings;
+  const pwa = usePwa();
+  const touch = isTouchDevice();
+  const [tiltMsg, setTiltMsg] = useState('');
   const set = (patch: Partial<typeof s>) => {
     Object.assign(s, patch);
     game.applySettings();
@@ -171,6 +177,45 @@ export function Settings({ back, bump }: { back: () => void; bump: () => void })
       <h3>Graphics</h3>
       <Seg label="Quality" value={s.quality} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]} onChange={(v) => set({ quality: v })} />
       <p className="tip">Low turns off shadows and lowers resolution. Use it on phones and older laptops. Traffic and people changes apply the next time you start.</p>
+      {touch && (
+        <>
+          <h3>Phone &amp; tablet</h3>
+          <Seg label="Steering" value={s.steering} options={[['buttons', 'Buttons'], ['tilt', 'Tilt']]} onChange={async (v) => {
+            if (v === 'tilt') {
+              const r = await game.tilt.enable();
+              if (r !== 'ok') {
+                setTiltMsg(r === 'denied' ? 'Motion access was refused. Allow it in your browser settings, then try again.' : 'This device or browser has no motion sensor (it also needs the https web address).');
+                set({ steering: 'buttons' });
+                return;
+              }
+              setTiltMsg('Hold the phone like a steering wheel. Tap the ⟲ button in the game to set "straight".');
+            } else setTiltMsg('');
+            set({ steering: v });
+          }} />
+          {s.steering === 'tilt' && <Slider label="Tilt sensitivity" value={s.tiltSens} min={0.5} max={1.8} step={0.1} onChange={(v) => set({ tiltSens: v })} show={s.tiltSens.toFixed(1) + '×'} />}
+          {tiltMsg && <p className="tip">{tiltMsg}</p>}
+          <Seg label="Vibration" value={s.haptics ? 'on' : 'off'} options={[['on', 'On'], ['off', 'Off']]} onChange={(v) => { set({ haptics: v === 'on' }); if (v === 'on') game.haptics.buzz(40); }} />
+          {!Haptics.supported() && <p className="tip">This browser has no vibration support (iPhone Safari does not).</p>}
+          <Seg label="Button size" value={s.controlSize} options={[['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']]} onChange={(v) => set({ controlSize: v })} />
+          <Seg label="Layout" value={s.leftHand ? 'left' : 'right'} options={[['right', 'Gas on right'], ['left', 'Gas on left']]} onChange={(v) => set({ leftHand: v === 'left' })} />
+          {fullscreenSupported() && <Seg label="Fullscreen" value={s.fullscreen ? 'on' : 'off'} options={[['on', 'On play'], ['off', 'Off']]} onChange={(v) => set({ fullscreen: v === 'on' })} />}
+          <p className="tip">The screen stays awake while you drive. Fullscreen also turns the phone to landscape on Android.</p>
+        </>
+      )}
+      <h3>Offline &amp; install</h3>
+      <p className="tip" id="offline-status">
+        {pwa.offline === 'ready' && '✓ Saved on this device. The game works with no internet.'}
+        {pwa.offline === 'checking' && 'Saving the game for offline use… keep this page open for a few seconds.'}
+        {pwa.offline === 'unsupported' && 'Offline mode needs the game opened from its https web address in a modern browser (not from a file).'}
+      </p>
+      {pwa.updated && (
+        <div className="row"><span>A new version was installed.</span><Btn id="reload" onClick={() => location.reload()}>Reload</Btn></div>
+      )}
+      {pwa.canInstall && <Btn id="install" kind="primary" onClick={() => void promptInstall()}>Install app</Btn>}
+      {!pwa.canInstall && (pwa.installed || isStandalone()) && <p className="tip">✓ Installed as an app.</p>}
+      {!pwa.canInstall && !pwa.installed && !isStandalone() && (
+        <p className="tip">{isIos() ? 'To install on iPhone or iPad: tap Share, then "Add to Home Screen".' : 'To install: open your browser menu and choose "Install app" or "Add to Home screen".'}</p>
+      )}
       <h3>Controls</h3>
       <table className="keys"><tbody>
         {[['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, then reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', s.transmission === 'manual' ? 'Gear change (with O / L)' : 'Nitro'], ['Shift + O / L', 'Manual: gear up / down (nitro is N)'], ['H', 'Horn (people wave, jump or shake a fist)'], ['C', 'Change camera'], ['R', 'Reset onto the road'], ['+ / −', 'Camera distance'], ['Esc', 'Pause']].map(([k, v]) => (

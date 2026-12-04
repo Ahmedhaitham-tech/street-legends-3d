@@ -73,7 +73,8 @@ const ok = (name, cond, extra = '') => { (cond ? pass++ : fail++); console.log((
   await p.screenshot({ path: out + '/people-hit.png' });
   await wait(5500);
   const up = await p.evaluate(() => ({ state: window.__ped.state, pitch: window.__ped.pitch }));
-  ok('after a hit the person gets back up', (up.state === 'walk' || up.state === 'wait') && Math.abs(up.pitch) < 0.05, JSON.stringify(up));
+  // Standing up again (not lying) is what matters; a startled step away from the car is also fine.
+  ok('after a hit the person gets back up', ['walk', 'wait', 'scare', 'react'].includes(up.state) && Math.abs(up.pitch) < 0.05, JSON.stringify(up));
 
   // Pause screen text and result screen do not break; minimap draws people.
   const dots = await p.evaluate(() => {

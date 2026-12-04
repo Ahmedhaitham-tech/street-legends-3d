@@ -1,6 +1,7 @@
 // Bundles the game into one self-contained HTML file (no network needed to play it).
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const esbuild = process.env.ESBUILD || 'esbuild';
 mkdirSync('dist', { recursive: true });
@@ -17,4 +18,11 @@ const html = readFileSync('index.html', 'utf8')
 writeFileSync('dist/street-legends-3d.html', html);
 // docs/index.html is what GitHub Pages serves (Settings > Pages > main > /docs).
 copyFileSync('dist/street-legends-3d.html', 'docs/index.html');
+// Offline support: manifest + icons + a service worker whose cache name changes with every build.
+for (const f of readdirSync('public')) { copyFileSync('public/' + f, 'docs/' + f); copyFileSync('public/' + f, 'dist/' + f); }
+const version = createHash('sha1').update(html).update(readFileSync('public/manifest.webmanifest')).digest('hex').slice(0, 10);
+const sw = readFileSync('scripts/sw.template.js', 'utf8').replaceAll('__VERSION__', () => version);
+writeFileSync('docs/sw.js', sw);
+writeFileSync('dist/sw.js', sw);
+console.log('offline cache version', version);
 console.log('built dist/street-legends-3d.html', (html.length / 1024).toFixed(0) + ' KB');

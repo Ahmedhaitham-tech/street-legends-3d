@@ -4,7 +4,13 @@ const out = process.argv[2] || '.';
 // Served over http like GitHub Pages: file:// pages can lose localStorage across a quick reload in headless Chromium.
 const http = require('http'), fs = require('fs'), path = require('path');
 const FILE = path.join(__dirname, '..', 'dist', 'street-legends-3d.html');
-const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(fs.readFileSync(FILE)); });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer((req, res) => {
+  const name = req.url.split('?')[0] === '/' ? 'street-legends-3d.html' : req.url.split('?')[0].slice(1);
+  const file = path.join(__dirname, '..', 'dist', name);
+  if (!file.startsWith(path.join(__dirname, '..', 'dist')) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'text/html' }); res.end(fs.readFileSync(file));
+});
 let URL = '';
 const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'];
 let pass = 0, fail = 0;
@@ -124,6 +130,8 @@ const G = (p, fn, arg) => p.evaluate(fn, arg);
   ok('gearbox setting persists after reload', sv.settings.transmission === 'manual' && (await st()).manual === true);
   // manual gearbox keys
   await p.click('#play'); await wait(1200); await p.keyboard.down('w'); await wait(2500);
+  // A moderate speed keeps the over-rev guard (which refuses risky downshifts) out of this key test.
+  await p.evaluate(() => { const c = window.__game.car; c.vx = Math.sin(c.yaw) * 9; c.vz = Math.cos(c.yaw) * 9; });
   const g1 = (await st()).gear; await p.keyboard.down('Shift'); await p.keyboard.press('o'); await p.keyboard.up('Shift'); await wait(200);
   const g2 = (await st()).gear; await p.keyboard.down('Shift'); await p.keyboard.press('l'); await p.keyboard.up('Shift'); await wait(200);
   const g3 = (await st()).gear; await p.keyboard.up('w');

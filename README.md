@@ -22,6 +22,8 @@ On phones and tablets on-screen buttons appear: steering, gas, brake, nitro, han
 - **Modes:** Free Drive · Checkpoint Race (3 routes) · Speed Challenge (3 targets), with stars and best times saved locally.
 - **Garage:** Vortex GT, Apex R, Brute V8; 10 paints plus a custom colour. Saved in `localStorage`.
 - **Settings:** volume, engine volume, gearbox, camera distance, traffic, people, graphics quality.
+- **Phone & tablet:** tilt steering (turn the phone like a wheel; tap ⟲ to set "straight"), vibration on crashes, horn, nitro and wins (Android; iPhone Safari has no vibration), fullscreen with landscape lock, screen stays awake, button size (Small/Medium/Large) and a left-handed layout. Controls scale to every screen size.
+- **Offline & install:** after the first visit the game is saved on the device and works with no internet. Open the Pages address once, wait for "Saved on this device" in Settings, then install it (browser menu: Install app / Add to Home screen; iPhone: Share, Add to Home Screen). Each new build gets a new cache name, so updates arrive on the next reload.
 - **People:** pedestrians walk the sidewalks, wait for a red light before using crosswalks, step away from fast cars, react to your horn, and tumble (then get back up) if you hit them. Cars stop for anyone in the road. Set People to Off, Few or Many in Settings.
 - **Sound:** every sound is generated with Web Audio (no audio files).
 
@@ -35,7 +37,7 @@ npm run single     # one-file build -> docs/index.html (needs esbuild)
 `npm run single` is the build that was tested for this release. The Vite config is standard but has not been run yet.
 
 ## Tests
-Browser tests use Playwright (`tests/functional.cjs`, `tests/mobile.cjs`, `tests/people-browser.cjs`); logic tests (`tests/logic.ts`, `tests/autopilot.ts`, `tests/people.ts`) are bundled with esbuild and run in Node.
+Browser tests use Playwright (`tests/functional.cjs`, `tests/mobile.cjs`, `tests/people-browser.cjs`, `tests/mobile-features.cjs`, `tests/pwa.cjs`, `tests/responsive.cjs`); logic tests (`tests/logic.ts`, `tests/autopilot.ts`, `tests/people.ts`, `tests/device.ts`) are bundled with esbuild and run in Node.
 
 ## Notes
 - Three.js, react-three-fiber and drei were not available when this was built, so the game uses its own small WebGL2 renderer in `src/engine`. The interface is React.

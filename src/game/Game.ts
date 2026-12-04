@@ -9,6 +9,7 @@ import {
 } from './cars';
 import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
 import { Traffic, signalUniform } from './traffic';
+import { Tilt, Haptics } from './device';
 import { Pedestrians, PedHit, PedPose, pose as pedPose } from './pedestrians';
 import { VARIANTS, SHIRTS, PANTS, torsoMesh, armMesh, legMesh, SKINS } from './peopleMesh';
 import { ChaseCamera, CAMERA_MODES } from './camera';
@@ -57,6 +58,8 @@ export class Game {
   car: CarState = createCar(-4.5, -50, 0);
   traffic: Traffic;
   peds: Pedestrians;
+  tilt = new Tilt();
+  haptics = new Haptics();
   progress: Progress | null = null;
   mission: Mission = MISSIONS[0];
   time = 0;
@@ -117,6 +120,8 @@ export class Game {
     this.traffic = new Traffic(this.trafficCount());
     this.trafficM = this.traffic.cars.map(() => mat4());
     this.peds = new Pedestrians(this.pedCount(), 31, { x: -4.5, z: -50 }, this.world.colliders);
+    this.input.tilt = this.tilt;
+    this.audio.hook = (n, s) => this.haptics.sfx(n, s);
     this.applySettings();
     this.input.onCommand = (c) => this.command(c);
     this.input.attach();
@@ -153,6 +158,9 @@ export class Game {
     this.audio.settings(s.volume, s.engine, s.muted);
     this.car.manual = this.input.manual = s.transmission === 'manual';
     this.hud.manual = this.car.manual;
+    this.haptics.enabled = s.haptics;
+    this.tilt.sens = s.tiltSens;
+    this.input.useTilt = s.steering === 'tilt';
   }
 
   persist() {
@@ -206,6 +214,7 @@ export class Game {
     this.hud.messageT = 0;
     this.input.capture = true;
     this.input.clear();
+    this.tilt.calibrate();
     this.acc = 0;
     if (mission.mode === 'free') this.toast('Free drive. Press R if you get stuck.');
   }
@@ -545,6 +554,7 @@ export class Game {
     this.canvas.removeEventListener('webglcontextlost', this.onLost);
     window.removeEventListener('pointermove', this.dragMove);
     window.removeEventListener('pointerup', this.dragEnd);
+    this.tilt.disable();
     this.audio.dispose();
     this.renderer.dispose();
   }

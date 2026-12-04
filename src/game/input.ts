@@ -1,4 +1,5 @@
 import { Controls } from './physics';
+import type { Tilt } from './device';
 
 export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro';
 export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown' | 'horn';
@@ -21,6 +22,9 @@ export class Input {
   capture = false;
   /** Manual gearbox: Shift+O / Shift+L change gear and nitro moves to N. */
   manual = false;
+  /** Tilt steering (phones). Keys and buttons still win when pressed. */
+  tilt: Tilt | null = null;
+  useTilt = false;
   onCommand: (c: Command) => void = () => {};
 
   private down = (e: KeyboardEvent) => {
@@ -68,10 +72,11 @@ export class Input {
       return HELD[k];
     };
     const on = (a: Action) => this.touch.has(a) || Array.from(this.keys).some((k) => action(k) === a);
+    const pressed = (on('left') ? 1 : 0) - (on('right') ? 1 : 0);
     return {
       throttle: on('throttle') ? 1 : 0,
       brake: on('brake') ? 1 : 0,
-      steer: (on('left') ? 1 : 0) - (on('right') ? 1 : 0),
+      steer: pressed !== 0 || !this.useTilt || !this.tilt?.active ? pressed : this.tilt.value(),
       handbrake: on('handbrake'),
       nitro: on('nitro'),
     };

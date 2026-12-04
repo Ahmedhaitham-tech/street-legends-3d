@@ -110,17 +110,29 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 .pause-corner { position: absolute; top: 14px; right: 14px; width: 42px; height: 42px; border: 1px solid var(--line); background: rgba(8, 10, 18, .6); font-weight: 900; letter-spacing: -2px; z-index: 5; }
 .pause-corner:hover { border-color: var(--accent2); }
 
+.rotate-hint { position: absolute; z-index: 6; left: 50%; top: 10px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(8, 10, 18, .88); border: 1px solid var(--line); padding: 8px 8px 8px 14px; font-size: 12.5px; text-align: center; display: flex; gap: 8px; align-items: center; } .rotate-hint button { flex: 0 0 32px; width: 32px; height: 32px; font-size: 18px; line-height: 1; border: 1px solid var(--line); background: transparent; }
+
 /* ---------- touch controls ---------- */
 .touch { position: absolute; z-index: 3; inset: 0; pointer-events: none; touch-action: none; }
 .tbtn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; background: rgba(12, 14, 24, .55); border: 2px solid rgba(255, 255, 255, .28); font: italic 900 14px var(--display); letter-spacing: .06em; display: grid; place-items: center; backdrop-filter: blur(3px); }
 .tbtn.down { background: rgba(255, 106, 43, .55); border-color: #fff; transform: scale(.94); }
-.steer { position: absolute; left: 18px; bottom: 18px; width: 200px; height: 90px; } .steerbtn { width: 90px; height: 90px; font-size: 30px; bottom: 0; } .steerbtn:first-child { left: 0; } .steerbtn:last-child { right: 0; }
-.pedals { position: absolute; right: 18px; bottom: 18px; width: 230px; height: 190px; }
+.touch { --ts: 1; }
+.steer { position: absolute; left: 18px; bottom: 18px; width: 200px; height: 90px; transform: scale(var(--ts)); transform-origin: bottom left; } .steerbtn { width: 90px; height: 90px; font-size: 30px; bottom: 0; } .steerbtn:first-child { left: 0; } .steerbtn:last-child { right: 0; }
+.pedals { position: absolute; right: 18px; bottom: 18px; width: 230px; height: 190px; transform: scale(var(--ts)); transform-origin: bottom right; }
 .gasbtn { width: 104px; height: 104px; right: 0; bottom: 0; font-size: 18px; background: rgba(60, 220, 110, .3); } .brakebtn { width: 84px; height: 84px; right: 118px; bottom: 0; background: rgba(255, 77, 94, .3); font-size: 12px; }
 .nitrobtn { width: 74px; height: 74px; right: 0; bottom: 116px; background: rgba(39, 224, 255, .28); } .hbbtn { width: 64px; height: 64px; right: 90px; bottom: 98px; font-size: 12px; }
-.hornbtn { width: 46px; height: 46px; top: 12px; right: 120px; font-size: 10px; }
-.pausebtn, .cambtn { width: 46px; height: 46px; top: 12px; right: 12px; font-size: 13px; } .cambtn { right: 66px; font-size: 11px; }
-.gears { position: absolute; right: 270px; bottom: 18px; display: flex; flex-direction: column; gap: 10px; } .gearbtn { position: static; width: 56px; height: 56px; font-size: 26px; }
+.tiltwheel { position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px; display: grid; place-items: center; pointer-events: none; transform: scale(var(--ts)); transform-origin: bottom left; }
+.tiltdisc { width: 96px; height: 96px; border-radius: 50%; border: 5px solid rgba(255, 255, 255, .55); background: rgba(12, 14, 24, .45); position: relative; transition: transform .05s linear; }
+.tiltdisc::before { content: ''; position: absolute; left: 50%; top: 50%; width: 54px; height: 5px; margin: -2px 0 0 -27px; background: rgba(255, 255, 255, .55); border-radius: 3px; }
+.tiltdisc i { position: absolute; left: 50%; top: 4px; width: 8px; height: 18px; margin-left: -4px; background: var(--accent); border-radius: 3px; }
+.tiltwheel small { position: absolute; bottom: -2px; font: italic 900 10px var(--display); letter-spacing: .16em; color: var(--dim); }
+.lefty .steer, .lefty .tiltwheel { left: auto; right: 18px; transform-origin: bottom right; }
+.lefty .pedals { right: auto; left: 18px; transform-origin: bottom left; }
+.lefty .gears { left: auto; right: 18px; }
+.topbtns { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: row-reverse; gap: 8px; pointer-events: none; --tb: 46px; }
+.topbtns .tbtn { position: static; width: var(--tb); height: var(--tb); font-size: calc(var(--tb) * .27); } .topbtns .fsbtn, .topbtns .calbtn { font-size: calc(var(--tb) * .44); }
+.gears { position: absolute; left: 18px; bottom: calc(24px + 96px * var(--ts)); display: flex; gap: 10px; } .gearbtn { position: static; width: calc(56px * var(--ts)); height: calc(56px * var(--ts)); font-size: calc(26px * var(--ts)); }
+.tilting .gears { bottom: calc(24px + 126px * var(--ts)); }
 
 .fatal { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 24px; } .fatal h1 { font: italic 900 36px var(--display); color: var(--accent); } .fatal small { color: var(--dim); }
 
@@ -146,7 +158,19 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
   .pause-corner { display: none; } .count { font-size: 100px; } .toast { top: 24%; font-size: 17px; }
 }
 @media (pointer: coarse) and (orientation: portrait) {
-  .steer { width: 160px; } .steerbtn { width: 74px; height: 74px; } .pedals { transform: scale(.82); transform-origin: bottom right; right: 8px; } .gears { right: 210px; }
+  .topbtns { --tb: 38px; gap: 6px; right: 10px; }
   .hud-top { left: 50%; top: 140px; } .speedo { bottom: 170px; }
+}
+@media (pointer: coarse) and (orientation: portrait) { .toast { top: 36%; } }
+@media (pointer: coarse) and (orientation: landscape) {
+  .hud-top { left: 148px; right: 232px; transform: none; min-width: 0; top: 8px; } .objective { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; text-align: center; }
+  .topbtns { --tb: 40px; gap: 6px; top: 8px; right: 10px; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 430px) {
+  .topbtns { --tb: 36px; } .objective { font-size: 10px; padding: 3px 8px; letter-spacing: .08em; } .timer { font-size: 26px; } .progress { width: 110px; }
+  .rpm span { width: 4px; height: 12px; } .rpm { gap: 2px; } .nitro > div { width: 100px; } .kmh b { font-size: 44px; min-width: 96px; } .gearbox b { font-size: 30px; } .gearbox { padding: 2px 8px 4px; }
+}
+@media (pointer: coarse) and (max-width: 349px) {
+  .mapwrap { width: 88px; height: 88px; left: 8px; top: 8px; } .mapwrap canvas { width: 88px !important; height: 88px !important; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

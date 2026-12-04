@@ -5,6 +5,7 @@ import { MISSIONS } from '../game/missions';
 import { GameCtx } from './common';
 import { Hud } from './Hud';
 import { Touch, isTouchDevice } from './Touch';
+import { WakeLock, enterFullscreen } from '../game/device';
 import { MainMenu, SelectMode, Garage, Settings, Pause, ResultScreen } from './Screens';
 
 type Screen = 'main' | 'select' | 'garage' | 'settings' | 'playing' | 'paused' | 'result';
@@ -20,6 +21,23 @@ export function App() {
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const touch = useRef(isTouchDevice()).current;
+  const wake = useRef<WakeLock | null>(null);
+  const [portrait, setPortrait] = useState(() => typeof matchMedia === 'function' && matchMedia('(orientation: portrait)').matches);
+  const [hintOff, setHintOff] = useState(false);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia('(orientation: portrait)');
+    const f = () => setPortrait(mq.matches);
+    mq.addEventListener('change', f);
+    return () => mq.removeEventListener('change', f);
+  }, []);
+  // Keep the screen awake while a mission is running on a phone or tablet.
+  useEffect(() => {
+    if (!touch) return;
+    wake.current ??= new WakeLock();
+    if (screen === 'playing') wake.current.acquire(); else wake.current.release();
+  }, [screen, touch]);
+  useEffect(() => () => wake.current?.dispose(), []);
 
   useEffect(() => {
     let g: Game;
@@ -77,6 +95,9 @@ export function App() {
 
   const play = (id: string) => {
     if (!game) return;
+    // Fullscreen, landscape lock and motion permission all need to start from this tap.
+    if (touch && game.save.settings.fullscreen) void enterFullscreen();
+    if (touch && game.save.settings.steering === 'tilt') void game.tilt.enable();
     game.start(id);
     setScreen('playing');
   };
@@ -108,6 +129,9 @@ export function App() {
           {(driving || screen === 'result') && <Hud game={game} />}
           {driving && (
             <button className="pause-corner" aria-label="Pause" onClick={() => game.hooks.pauseToggle()}>II</button>
+          )}
+          {touch && portrait && !hintOff && (screen === 'main' || screen === 'playing') && (
+            <div className="rotate-hint" role="note">Turn your phone sideways for the best view <button aria-label="Close tip" onClick={() => setHintOff(true)}>×</button></div>
           )}
           {screen === 'playing' && touch && <Touch game={game} onPause={() => game.hooks.pauseToggle()} />}
           {screen === 'paused' && (
