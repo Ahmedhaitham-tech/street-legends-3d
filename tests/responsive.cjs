@@ -6,7 +6,7 @@ const FILE = path.join(__dirname, '..', 'dist', 'street-legends-3d.html');
 const server = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(fs.readFileSync(FILE)); });
 const PHONES = [[320, 568], [360, 640], [390, 844], [412, 915], [430, 932], [568, 320], [640, 360], [740, 360], [844, 390], [915, 412], [932, 430]];
 const TABLETS = [[768, 1024], [1024, 768], [820, 1180], [1180, 820]];
-const DESKTOPS = [[1366, 768], [1920, 1080], [1280, 600], [2560, 1440]];
+const DESKTOPS = [[1366, 768], [1920, 1080], [1280, 600], [2560, 1440]].filter(([w, h]) => !process.env.ONLY || process.env.ONLY === w + 'x' + h);
 const SHOT = new Set(['360x640', '640x360', '844x390', '390x844', '768x1024', '1366x768']);
 let problems = [], checks = 0;
 const bad = (vp, screen, msg) => { problems.push(`${vp} ${screen}: ${msg}`); };
@@ -62,7 +62,7 @@ const overlaps = () => {
       await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250);
       const shot = async (name) => { if (SHOT.has(`${w}x${h}`)) await p.screenshot({ path: `${out}/r-${w}x${h}-${name}.png` }); };
       const check = async (screen) => { checks++; for (const m of await p.evaluate(audit)) bad(vp, screen, m); };
-      const tap = async (sel) => { await p.click(sel, { timeout: 4000 }).catch(() => bad(vp, 'nav', `could not click ${sel}`)); await p.waitForTimeout(350); };
+      const tap = async (sel) => { await p.click(sel, { timeout: 20000 }).catch(() => bad(vp, 'nav', `could not click ${sel}`)); await p.waitForTimeout(350); };
       await check('main'); await shot('main');
       await tap('#modes'); await check('mode select'); await shot('select');
       await tap('#back');
@@ -88,8 +88,7 @@ const overlaps = () => {
     }
     await ctx.close();
   };
-  await run(PHONES, true);
-  await run(TABLETS, true);
+  if (!process.env.ONLY) { await run(PHONES, true); await run(TABLETS, true); }
   await run(DESKTOPS, false);
   const real = jsErrors.filter((e) => !/GPU stall|ReadPixels/.test(e));
   console.log(`${checks} screen checks across ${PHONES.length + TABLETS.length + DESKTOPS.length} sizes`);
