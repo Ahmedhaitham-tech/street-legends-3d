@@ -7,6 +7,7 @@ import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
 } from './cars';
+import { Effects, puffMesh, backfireMesh, puffAlpha, puffSize, POP_LIFE } from './effects';
 import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
 import { Traffic, signalUniform } from './traffic';
 import { Tilt, Haptics } from './device';
@@ -77,6 +78,12 @@ export class Game {
   private cabins: GpuMesh[];
   private wheel: GpuMesh;
   private flame: GpuMesh;
+  private puff: GpuMesh;
+  private backfire: GpuMesh;
+  /** Tyre smoke and exhaust backfire. */
+  fx = new Effects();
+  private fxM = Array.from({ length: 150 }, () => mat4());
+  private lastThrottle = 0;
   private beacon: GpuMesh;
   private arrow: GpuMesh;
   private sWheel: GpuMesh;
@@ -108,6 +115,9 @@ export class Game {
     this.cabins = CARS.map((c) => this.renderer.upload(cockpitMesh(c.id)));
     this.wheel = this.renderer.upload(wheelMesh());
     this.flame = this.renderer.upload(flameMesh());
+    this.puff = this.renderer.upload(puffMesh());
+    this.backfire = this.renderer.upload(backfireMesh());
+    this.fx.onPop = (st) => this.audio.play('pop', st);
     this.beacon = this.renderer.upload(beaconMesh());
     this.arrow = this.renderer.upload(arrowMesh());
     this.sWheel = this.renderer.upload(steeringWheelMesh());
@@ -159,6 +169,7 @@ export class Game {
     this.car.manual = this.input.manual = s.transmission === 'manual';
     this.hud.manual = this.car.manual;
     this.haptics.enabled = s.haptics;
+    this.fx.quality = s.quality === 'low' ? 0.45 : 1;
     this.tilt.sens = s.tiltSens;
     this.input.useTilt = s.steering === 'tilt';
   }
@@ -216,6 +227,7 @@ export class Game {
     this.input.clear();
     this.tilt.calibrate();
     this.acc = 0;
+    this.fx.reset();
     if (mission.mode === 'free') this.toast('Free drive. Press R if you get stuck.');
   }
 
@@ -261,6 +273,7 @@ export class Game {
       this.peds.honk(this.car);
     } else if (c === 'gearUp' || c === 'gearDown') {
       if (!shiftGear(this.car, this.spec, c === 'gearUp' ? 1 : -1)) this.toast(c === 'gearUp' ? 'Cannot shift up' : 'Slow down first');
+      else this.fx.shift(this.car, this.lastThrottle);
     }
   }
 
@@ -338,6 +351,8 @@ export class Game {
       if (live && this.progress) this.missionStep(STEP);
     }
     if (steps > 14) this.acc = 0;
+    this.fx.update(dt, car, controls.throttle);
+    this.lastThrottle = controls.throttle;
     if (car.impact > 2.5) {
       this.audio.play('crash', car.impact);
       this.cam.bump(car.impact);
@@ -529,6 +544,21 @@ export class Game {
     if (car.boosting && !inside) {
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
       glow.push({ mesh: this.flame, model: compose(this.m[10], car.x - s * 2.35, car.y + 0.45, car.z - c * 2.35, car.yaw), alpha: 0.5 + Math.random() * 0.4 });
+    }
+    if (this.scene === 'play') {
+      let k = 0;
+      for (const pf of this.fx.puffs) {
+        if (k >= this.fxM.length) break;
+        const z = puffSize(pf);
+        glow.push({ mesh: this.puff, model: compose(this.fxM[k++], pf.x, pf.y, pf.z, pf.age * 0.8, 0, 0, z, z, z), tint: [0.8, 0.82, 0.85], alpha: puffAlpha(pf) });
+      }
+      if (!inside) {
+        for (const po of this.fx.pops) {
+          if (k >= this.fxM.length) break;
+          const f = 1 - po.age / POP_LIFE;
+          glow.push({ mesh: this.backfire, model: compose(this.fxM[k++], po.x, po.y, po.z, po.yaw, 0, 0, po.size * (0.6 + f * 0.6), po.size, po.size * (0.5 + f)), alpha: 0.35 + f * 0.6 });
+        }
+      }
     }
     const p = this.progress;
     if (this.scene === 'play' && p && p.mission.mode === 'race' && !this.ended) {
