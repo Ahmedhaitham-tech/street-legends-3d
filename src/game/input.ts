@@ -25,6 +25,8 @@ export class Input {
   /** Tilt steering (phones). Keys and buttons still win when pressed. */
   tilt: Tilt | null = null;
   useTilt = false;
+  /** On-screen steering wheel, -1 (right) to +1 (left); 0 when untouched. */
+  wheel = 0;
   onCommand: (c: Command) => void = () => {};
 
   private down = (e: KeyboardEvent) => {
@@ -76,7 +78,7 @@ export class Input {
     return {
       throttle: on('throttle') ? 1 : 0,
       brake: on('brake') ? 1 : 0,
-      steer: pressed !== 0 || !this.useTilt || !this.tilt?.active ? pressed : this.tilt.value(),
+      steer: pressed !== 0 ? pressed : this.wheel !== 0 ? this.wheel : !this.useTilt || !this.tilt?.active ? 0 : this.tilt.value(),
       handbrake: on('handbrake'),
       nitro: on('nitro'),
     };

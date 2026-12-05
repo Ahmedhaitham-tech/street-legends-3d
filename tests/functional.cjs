@@ -133,7 +133,7 @@ const G = (p, fn, arg) => p.evaluate(fn, arg);
   // A moderate speed keeps the over-rev guard (which refuses risky downshifts) out of this key test.
   await p.evaluate(() => { const c = window.__game.car; c.vx = Math.sin(c.yaw) * 9; c.vz = Math.cos(c.yaw) * 9; });
   const g1 = (await st()).gear; await p.keyboard.down('Shift'); await p.keyboard.press('o'); await p.keyboard.up('Shift'); await wait(200);
-  const g2 = (await st()).gear; await p.keyboard.down('Shift'); await p.keyboard.press('l'); await p.keyboard.up('Shift'); await wait(200);
+  const g2 = (await st()).gear; await p.keyboard.up('w'); await p.evaluate(() => { const c = window.__game.car; c.vx = Math.sin(c.yaw) * 9; c.vz = Math.cos(c.yaw) * 9; }); await p.keyboard.down('Shift'); await p.keyboard.press('l'); await p.keyboard.up('Shift'); await wait(200);
   const g3 = (await st()).gear; await p.keyboard.up('w');
   ok('manual: Shift+O shifts up, Shift+L shifts down', g2 === g1 + 1 && g3 === g2 - 1, `${g1} ${g2} ${g3}`);
 

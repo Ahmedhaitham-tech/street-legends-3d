@@ -2,6 +2,7 @@ import { ReactNode, useState, useEffect, useRef } from 'react';
 import { enterFullscreen, exitFullscreen, fullscreenSupported, isFullscreen } from '../game/device';
 import type { Game } from '../game/Game';
 import type { Action } from '../game/input';
+import { GasIcon, BrakeIcon, HandbrakeIcon, NitroIcon, WheelSvg } from './Icons';
 
 function Hold({ game, action, className, children, label }: { game: Game; action: Action; className: string; children: ReactNode; label: string }) {
   const [down, setDown] = useState(false);
@@ -29,6 +30,60 @@ function Tap({ onTap, className, children, label }: { onTap: () => void; classNa
   );
 }
 
+/** A steering wheel you turn with one finger. It springs back to straight when you let go. */
+function Wheel({ game }: { game: Game }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const disc = useRef<HTMLDivElement>(null);
+  const st = useRef({ id: -1, rot: 0, a0: 0, r0: 0 });
+  const MAX = 135;
+  const angleAt = (e: { clientX: number; clientY: number }) => {
+    const r = frame.current!.getBoundingClientRect();
+    return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
+  };
+  useEffect(() => {
+    let raf = 0, last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const w = st.current;
+      if (w.id < 0) w.rot = Math.abs(w.rot) < 0.5 ? 0 : w.rot * Math.exp(-9 * dt);
+      if (disc.current) disc.current.style.transform = `rotate(${w.rot}deg)`;
+      game.input.wheel = Math.max(-1, Math.min(1, -w.rot / 90));
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); game.input.wheel = 0; };
+  }, [game]);
+  const release = (e: React.PointerEvent) => { if (e.pointerId === st.current.id) st.current.id = -1; };
+  return (
+    <div
+      className="wheelbox"
+      ref={frame}
+      role="slider"
+      aria-label="Steering wheel: drag in a circle to turn"
+      onPointerDown={(e) => {
+        if (st.current.id >= 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        st.current.id = e.pointerId; st.current.a0 = angleAt(e); st.current.r0 = st.current.rot;
+      }}
+      onPointerMove={(e) => {
+        const w = st.current;
+        if (e.pointerId !== w.id) return;
+        let d = angleAt(e) - w.a0;
+        d = ((((d + 180) % 360) + 360) % 360) - 180;
+        w.rot = Math.max(-MAX, Math.min(MAX, w.r0 + d));
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="wheeldisc" ref={disc}><WheelSvg /></div>
+    </div>
+  );
+}
+
 /** How much to shrink or grow the controls so both clusters and the speedometer always fit the screen. */
 export function fitScale(w: number, h: number) {
   const f = h > w ? Math.min(w / 500, h / 760) : Math.min((w - 186) / 430, h / 400);
@@ -47,6 +102,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
   const [full, setFull] = useState(isFullscreen());
   const needle = useRef<HTMLDivElement>(null);
   const tilt = s.steering === 'tilt';
+  const wheel = s.steering === 'wheel';
   const [fit, setFit] = useState(() => fitScale(innerWidth, innerHeight));
   useEffect(() => {
     const f = () => setFit(fitScale(innerWidth, innerHeight));
@@ -73,7 +129,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
     return () => cancelAnimationFrame(raf);
   }, [game, tilt]);
   return (
-    <div className={'touch' + (s.leftHand ? ' lefty' : '') + (tilt ? ' tilting' : '')} style={{ ['--ts' as string]: String(+(SIZE_MUL[s.controlSize] * fit).toFixed(3)) }}>
+    <div className={'touch' + (s.leftHand ? ' lefty' : '') + (tilt ? ' tilting' : '') + (wheel ? ' wheeling' : '')} style={{ ['--ts' as string]: String(+(SIZE_MUL[s.controlSize] * fit).toFixed(3)) }}>
       <div className="topbtns">
         <Tap className="pausebtn" label="Pause" onTap={onPause}>II</Tap>
         <Tap className="cambtn" label="Change camera" onTap={() => game.input.onCommand('camera')}>CAM</Tap>
@@ -83,7 +139,9 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
         )}
         {tilt && <Tap className="calbtn" label="Recalibrate tilt: hold the phone straight and tap" onTap={() => game.tilt.calibrate()}>⟲</Tap>}
       </div>
-      {tilt ? (
+      {wheel ? (
+        <Wheel game={game} />
+      ) : tilt ? (
         <div className="tiltwheel" aria-label="Tilt steering: turn your phone like a steering wheel">
           <div className="tiltdisc" ref={needle}><i /></div>
           <small>{game.tilt.active ? 'TILT' : 'NO SENSOR'}</small>
@@ -95,10 +153,10 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
         </div>
       )}
       <div className="pedals">
-        <Hold game={game} action="nitro" className="nitrobtn" label="Nitro">N2O</Hold>
-        <Hold game={game} action="handbrake" className="hbbtn" label="Handbrake">HB</Hold>
-        <Hold game={game} action="brake" className="brakebtn" label="Brake and reverse">BRAKE</Hold>
-        <Hold game={game} action="throttle" className="gasbtn" label="Accelerate">GAS</Hold>
+        <Hold game={game} action="nitro" className="nitrobtn" label="Nitro"><NitroIcon /><b>N2O</b></Hold>
+        <Hold game={game} action="handbrake" className="hbbtn" label="Handbrake"><HandbrakeIcon /><b lang="ar">فرملة اليد</b></Hold>
+        <Hold game={game} action="brake" className="brakebtn" label="Brake and reverse"><BrakeIcon /><b>BRAKE</b><b lang="ar">فرامل</b></Hold>
+        <Hold game={game} action="throttle" className="gasbtn" label="Accelerate"><GasIcon /><b>GAS</b><b lang="ar">بنزين</b></Hold>
       </div>
       {manual && (
         <div className="gears">

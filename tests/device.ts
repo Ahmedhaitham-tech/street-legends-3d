@@ -81,7 +81,7 @@ for (const [name, sign, base] of [['Android portrait', 1, 90], ['Android landsca
 {
   const d = defaultSave(true).settings;
   ok('defaults: buttons steering, vibration on, medium, right hand, fullscreen on', d.steering === 'buttons' && d.haptics && d.controlSize === 'medium' && !d.leftHand && d.fullscreen && d.tiltSens === 1);
-  const bad = parseSave(JSON.stringify({ settings: { steering: 'wheel', tiltSens: 99, haptics: 'yes', controlSize: 'huge', leftHand: 1, fullscreen: null } })).settings;
+  const bad = parseSave(JSON.stringify({ settings: { steering: 'bogus', tiltSens: 99, haptics: 'yes', controlSize: 'huge', leftHand: 1, fullscreen: null } })).settings;
   ok('settings: invalid stored values fall back to defaults', bad.steering === 'buttons' && bad.tiltSens === 1.8 && bad.haptics === true && bad.controlSize === 'medium' && bad.leftHand === false && bad.fullscreen === true, JSON.stringify(bad));
   const good = parseSave(JSON.stringify({ settings: { steering: 'tilt', tiltSens: 0.2, haptics: false, controlSize: 'large', leftHand: true, fullscreen: false } })).settings;
   ok('settings: valid stored values are kept (sensitivity clamped)', good.steering === 'tilt' && good.tiltSens === 0.5 && !good.haptics && good.controlSize === 'large' && good.leftHand && !good.fullscreen);

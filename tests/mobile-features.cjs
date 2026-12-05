@@ -28,7 +28,7 @@ const grav = (deg, base = 0) => { const a = ((base + deg) * Math.PI) / 180; retu
       // A pretend motion sensor: reports whatever gravity the test sets, 60 times a second.
       window.__sensor = { x: 9.81, y: 0, z: 0 };
       setInterval(() => window.dispatchEvent(Object.assign(new Event('devicemotion'), { accelerationIncludingGravity: window.__sensor })), 16);
-      if (!localStorage.getItem('street-legends-3d.v1')) localStorage.setItem('street-legends-3d.v1', JSON.stringify({ settings: { quality: 'low', traffic: 'off', people: 'off', ...s } }));
+      if (!localStorage.getItem('street-legends-3d.v1')) localStorage.setItem('street-legends-3d.v1', JSON.stringify({ settings: { quality: 'low', traffic: 'off', people: 'off', steering: 'buttons', ...s } }));
     }, settings);
     await p.goto(URL); await p.waitForSelector('#play'); await p.waitForFunction(() => !!window.__game); await p.waitForTimeout(600);
     return p;
@@ -143,6 +143,55 @@ const grav = (deg, base = 0) => { const a = ((base + deg) * Math.PI) / 180; retu
   await p.click('.rotate-hint button'); await p.waitForTimeout(150);
   ok('portrait: the tip can be closed', !(await p.$('.rotate-hint')));
   await p.close();
+
+  // ---------- on-screen steering wheel and pedal icons
+  p = await open({ steering: 'wheel' });
+  const cdp = await p.context().newCDPSession(p);
+  await drive(p);
+  ok('wheel: shown instead of steer buttons and tilt', !!(await p.$('.wheelbox')) && !(await p.$('.steer')) && !(await p.$('.tiltwheel')));
+  const wb = await (await p.$('.wheelbox')).boundingBox();
+  const cx = wb.x + wb.width / 2, cy = wb.y + wb.height / 2, rr = wb.width * 0.38;
+  const pt = (deg, id) => ({ x: cx + rr * Math.sin((deg * Math.PI) / 180), y: cy - rr * Math.cos((deg * Math.PI) / 180), id });
+  const gb = await (await p.$('.gasbtn')).boundingBox();
+  const gas = { x: gb.x + gb.width / 2, y: gb.y + gb.height / 2, id: 2 };
+  const steer = () => p.evaluate(() => window.__game.input.read().steer);
+  ok('wheel: untouched means straight', (await steer()) === 0);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(0, 1), gas] });
+  for (const d of [20, 45, 70, 90]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(d, 1), gas] }); await p.waitForTimeout(120); }
+  await p.waitForTimeout(250);
+  const sr = await steer();
+  ok('wheel: turning clockwise steers right', sr <= -0.5, String(sr));
+  ok('wheel: gas held with a second finger stays pressed while steering', (await p.evaluate(() => window.__game.input.read().throttle)) === 1);
+  ok('wheel: the picture of the wheel turns with the finger', await p.evaluate(() => /rotate\((?!0deg)/.test(document.querySelector('.wheeldisc').style.transform)));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [gas] });
+  await p.waitForTimeout(100);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForFunction(() => window.__game.input.read().steer === 0, null, { timeout: 8000 }).catch(() => {});
+  ok('wheel: springs back to straight when released', (await steer()) === 0, String(await steer()));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(0, 1)] });
+  for (const d of [-20, -45, -70, -90]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(d, 1)] }); await p.waitForTimeout(120); }
+  await p.waitForTimeout(250);
+  const sl = await steer();
+  ok('wheel: turning anticlockwise steers left', sl >= 0.5, String(sl));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const icons = await p.evaluate(() => Object.fromEntries(['gasbtn', 'brakebtn', 'hbbtn', 'nitrobtn'].map((c) => { const b = document.querySelector('.' + c); return [c, { svg: !!b.querySelector('svg'), text: b.textContent }]; })));
+  ok('icons: gas, brake, handbrake and nitro each have a picture', Object.values(icons).every((i) => i.svg), JSON.stringify(icons));
+  ok('icons: Arabic labels بنزين, فرامل, فرملة اليد', icons.gasbtn.text.includes('بنزين') && icons.brakebtn.text.includes('فرامل') && icons.hbbtn.text.includes('فرملة اليد'), JSON.stringify(icons));
+  await p.screenshot({ path: `${out}/mf-wheel.png` });
+  await p.close();
+  p = await open({ steering: 'wheel', leftHand: true });
+  await drive(p);
+  const lw = await (await p.$('.wheelbox')).boundingBox(), lg = await (await p.$('.gasbtn')).boundingBox();
+  ok('wheel: left-hand layout puts the wheel on the right and pedals on the left', lw.x > lg.x && lw.x + lw.width <= 844, `wheel=${Math.round(lw.x)} gas=${Math.round(lg.x)}`);
+  await p.close();
+  {
+    const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    p = await ctx.newPage();
+    await p.goto(URL); await p.waitForSelector('#play'); await p.waitForFunction(() => !!window.__game);
+    const def = await p.evaluate(() => window.__game.save.settings.steering);
+    ok('wheel: is the default on a phone with no saved settings', def === 'wheel', def);
+    await ctx.close();
+  }
 
   const real = errs.filter((e) => !/GPU stall|ReadPixels/.test(e));
   ok('no page errors', real.length === 0, real.slice(0, 2).join('|'));

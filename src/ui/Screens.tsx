@@ -180,7 +180,7 @@ export function Settings({ back, bump }: { back: () => void; bump: () => void })
       {touch && (
         <>
           <h3>Phone &amp; tablet</h3>
-          <Seg label="Steering" value={s.steering} options={[['buttons', 'Buttons'], ['tilt', 'Tilt']]} onChange={async (v) => {
+          <Seg label="Steering" value={s.steering} options={[['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']]} onChange={async (v) => {
             if (v === 'tilt') {
               const r = await game.tilt.enable();
               if (r !== 'ok') {

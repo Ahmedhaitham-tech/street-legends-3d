@@ -31,7 +31,7 @@ const audit = () => {
 const overlaps = () => {
   const items = [];
   const add = (sel, kind) => document.querySelectorAll(sel).forEach((e) => { const r = e.getBoundingClientRect(); if (r.width > 4 && r.height > 4 && getComputedStyle(e).visibility !== 'hidden') items.push({ kind, name: sel + (e.getAttribute('aria-label') ? `[${e.getAttribute('aria-label')}]` : ''), r }); });
-  add('.tbtn', 'btn'); add('.tiltwheel', 'btn');
+  add('.tbtn', 'btn'); add('.tiltwheel', 'btn'); add('.wheelbox', 'btn');
   for (const s of ['.speedo', '.mapwrap', '.hud-top', '.timer', '.objective', '.progress', '.nitro', '.gearbox']) add(s, 'hud');
   const res = [], seen = new Set();
   const inter = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
