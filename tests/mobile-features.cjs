@@ -157,22 +157,29 @@ const grav = (deg, base = 0) => { const a = ((base + deg) * Math.PI) / 180; retu
   const steer = () => p.evaluate(() => window.__game.input.read().steer);
   ok('wheel: untouched means straight', (await steer()) === 0);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(0, 1), gas] });
-  for (const d of [20, 45, 70, 90]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(d, 1), gas] }); await p.waitForTimeout(120); }
-  await p.waitForTimeout(250);
+  const sweep = async (from, to, step, withGas) => { for (let d = from + step; step > 0 ? d <= to : d >= to; d += step) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: withGas ? [pt(d, 1), gas] : [pt(d, 1)] }); await p.waitForTimeout(60); } await p.waitForTimeout(250); };
+  await sweep(0, 90, 30, true);
+  const s90 = await steer();
+  ok('wheel: a quarter turn is only a little steering (like a real car)', s90 < -0.1 && s90 > -0.3, String(s90));
+  await sweep(90, 270, 30, true);
   const sr = await steer();
-  ok('wheel: turning clockwise steers right', sr <= -0.5, String(sr));
+  ok('wheel: three quarters of a turn clockwise is about half lock to the right', sr < -0.4 && sr > -0.6, String(sr));
+  await sweep(270, 540, 30, true);
+  const sfull = await steer();
+  ok('wheel: one and a half turns clockwise is full lock to the right', sfull <= -0.97, String(sfull));
+  ok('wheel: the picture has turned more than one full circle', await p.evaluate(() => { const m = /rotate\(([-\d.]+)deg/.exec(document.querySelector('.wheeldisc').style.transform); return m && +m[1] > 500; }));
+  await sweep(540, 700, 30, true);
+  ok('wheel: it stops at one and a half turns', (await steer()) <= -0.97 && await p.evaluate(() => { const m = /rotate\(([-\d.]+)deg/.exec(document.querySelector('.wheeldisc').style.transform); return m && +m[1] <= 541; }));
   ok('wheel: gas held with a second finger stays pressed while steering', (await p.evaluate(() => window.__game.input.read().throttle)) === 1);
-  ok('wheel: the picture of the wheel turns with the finger', await p.evaluate(() => /rotate\((?!0deg)/.test(document.querySelector('.wheeldisc').style.transform)));
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [gas] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [gas] });
   await p.waitForTimeout(100);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await p.waitForFunction(() => window.__game.input.read().steer === 0, null, { timeout: 8000 }).catch(() => {});
   ok('wheel: springs back to straight when released', (await steer()) === 0, String(await steer()));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(0, 1)] });
-  for (const d of [-20, -45, -70, -90]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(d, 1)] }); await p.waitForTimeout(120); }
-  await p.waitForTimeout(250);
+  await sweep(0, -540, -30, false);
   const sl = await steer();
-  ok('wheel: turning anticlockwise steers left', sl >= 0.5, String(sl));
+  ok('wheel: one and a half turns anticlockwise is full lock to the left', sl >= 0.97, String(sl));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const icons = await p.evaluate(() => Object.fromEntries(['gasbtn', 'brakebtn', 'hbbtn', 'nitrobtn'].map((c) => { const b = document.querySelector('.' + c); return [c, { svg: !!b.querySelector('svg'), text: b.textContent }]; })));
   ok('icons: gas, brake, handbrake and nitro each have a picture', Object.values(icons).every((i) => i.svg), JSON.stringify(icons));

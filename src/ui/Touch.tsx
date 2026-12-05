@@ -34,8 +34,9 @@ function Tap({ onTap, className, children, label }: { onTap: () => void; classNa
 function Wheel({ game }: { game: Game }) {
   const frame = useRef<HTMLDivElement>(null);
   const disc = useRef<HTMLDivElement>(null);
-  const st = useRef({ id: -1, rot: 0, a0: 0, r0: 0 });
-  const MAX = 135;
+  const st = useRef({ id: -1, rot: 0, last: 0 });
+  /** Like a real car: one and a half turns each way (540 degrees), full steering at the end. */
+  const MAX = 540;
   const angleAt = (e: { clientX: number; clientY: number }) => {
     const r = frame.current!.getBoundingClientRect();
     return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
@@ -48,7 +49,7 @@ function Wheel({ game }: { game: Game }) {
       const w = st.current;
       if (w.id < 0) w.rot = Math.abs(w.rot) < 0.5 ? 0 : w.rot * Math.exp(-9 * dt);
       if (disc.current) disc.current.style.transform = `rotate(${w.rot}deg)`;
-      game.input.wheel = Math.max(-1, Math.min(1, -w.rot / 90));
+      game.input.wheel = Math.max(-1, Math.min(1, -w.rot / MAX));
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -65,14 +66,16 @@ function Wheel({ game }: { game: Game }) {
         if (st.current.id >= 0) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        st.current.id = e.pointerId; st.current.a0 = angleAt(e); st.current.r0 = st.current.rot;
+        st.current.id = e.pointerId; st.current.last = angleAt(e);
       }}
       onPointerMove={(e) => {
         const w = st.current;
         if (e.pointerId !== w.id) return;
-        let d = angleAt(e) - w.a0;
-        d = ((((d + 180) % 360) + 360) % 360) - 180;
-        w.rot = Math.max(-MAX, Math.min(MAX, w.r0 + d));
+        // Add up the small turns so the wheel can go round more than half a circle.
+        const a = angleAt(e);
+        const d = ((((a - w.last + 180) % 360) + 360) % 360) - 180;
+        w.last = a;
+        w.rot = Math.max(-MAX, Math.min(MAX, w.rot + d));
       }}
       onPointerUp={release}
       onPointerCancel={release}
