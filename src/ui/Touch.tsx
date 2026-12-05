@@ -100,6 +100,8 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
   const s = game.save.settings;
   const [manual, setManual] = useState(s.transmission === 'manual');
   const [full, setFull] = useState(isFullscreen());
+  const [foot, setFoot] = useState(game.onFoot !== null);
+  const [free, setFree] = useState(game.mission.mode === 'free');
   const needle = useRef<HTMLDivElement>(null);
   const tilt = s.steering === 'tilt';
   const wheel = s.steering === 'wheel';
@@ -111,7 +113,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
     return () => { removeEventListener('resize', f); removeEventListener('orientationchange', f); };
   }, []);
   useEffect(() => {
-    const id = setInterval(() => setManual(game.car.manual), 400);
+    const id = setInterval(() => { setManual(game.car.manual); setFoot(game.onFoot !== null); setFree(game.mission.mode === 'free'); }, 250);
     const onFs = () => setFull(isFullscreen());
     document.addEventListener('fullscreenchange', onFs);
     return () => { clearInterval(id); document.removeEventListener('fullscreenchange', onFs); };
@@ -129,10 +131,11 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
     return () => cancelAnimationFrame(raf);
   }, [game, tilt]);
   return (
-    <div className={'touch' + (s.leftHand ? ' lefty' : '') + (tilt ? ' tilting' : '') + (wheel ? ' wheeling' : '')} style={{ ['--ts' as string]: String(+(SIZE_MUL[s.controlSize] * fit).toFixed(3)) }}>
+    <div className={'touch' + (s.leftHand ? ' lefty' : '') + (tilt ? ' tilting' : '') + (wheel ? ' wheeling' : '') + (foot ? ' onfoot' : '')} style={{ ['--ts' as string]: String(+(SIZE_MUL[s.controlSize] * fit).toFixed(3)) }}>
       <div className="topbtns">
         <Tap className="pausebtn" label="Pause" onTap={onPause}>II</Tap>
         <Tap className="cambtn" label="Change camera" onTap={() => game.input.onCommand('camera')}>CAM</Tap>
+        {free && <Tap className="usebtn" label={foot ? 'Get back in the car' : 'Get out of the car'} onTap={() => game.input.onCommand('use')}>{foot ? 'IN' : 'OUT'}</Tap>}
         <Tap className="hornbtn" label="Horn" onTap={() => game.input.onCommand('horn')}>HORN</Tap>
         {fullscreenSupported() && (
           <Tap className="fsbtn" label={full ? 'Exit fullscreen' : 'Fullscreen'} onTap={() => (full ? void exitFullscreen() : void enterFullscreen())}>{full ? '✕' : '⛶'}</Tap>

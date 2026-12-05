@@ -186,3 +186,8 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 .tbtn svg { width: 56%; height: 56%; display: block; } .gasbtn svg, .brakebtn svg { width: 52%; height: auto; } .hbbtn svg { width: 74%; height: 74%; } .nitrobtn svg { width: 56%; height: 56%; color: #7defff; }
 .wheelbox { position: absolute; left: 18px; bottom: 18px; width: 136px; height: 136px; touch-action: none; pointer-events: auto; transform: scale(var(--ts)); transform-origin: bottom left; color: rgba(200, 204, 212, .85); }
 .wheeldisc { width: 100%; height: 100%; will-change: transform; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); } .wheeldisc svg { width: 100%; height: 100%; display: block; }
+
+/* Getting out of the car */
+.hud.onfoot .speedo { display: none; }
+.touch.onfoot .hbbtn { display: none; }
+.topbtns .usebtn { font-size: calc(var(--tb) * .27); }

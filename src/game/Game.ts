@@ -7,11 +7,12 @@ import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
 } from './cars';
+import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, REACH } from './onfoot';
 import { Effects, puffMesh, backfireMesh, puffAlpha, puffSize, POP_LIFE } from './effects';
 import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
 import { Traffic, signalUniform } from './traffic';
 import { Tilt, Haptics } from './device';
-import { Pedestrians, PedHit, PedPose, pose as pedPose } from './pedestrians';
+import { Pedestrians, Ped, PedHit, PedPose, pose as pedPose } from './pedestrians';
 import { VARIANTS, SHIRTS, PANTS, torsoMesh, armMesh, legMesh, SKINS } from './peopleMesh';
 import { ChaseCamera, CAMERA_MODES } from './camera';
 import { Input, Command } from './input';
@@ -25,6 +26,8 @@ export interface Hud {
   kmh: number; rpm: number; gear: number; nitro: number; boosting: boolean;
   timeLeft: number; hasTimer: boolean; objective: string; detail: string; progress: number;
   countdown: string; message: string; messageT: number; manual: boolean; camera: string;
+  /** True while you are walking instead of driving. */
+  onFoot: boolean;
 }
 
 export interface Result {
@@ -51,7 +54,7 @@ export class Game {
   readonly cam = new ChaseCamera();
   readonly hud: Hud = {
     kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
-    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0],
+    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false,
   };
   hooks: Hooks = { pauseToggle() {}, result() {} };
   scene: Scene = 'attract';
@@ -84,6 +87,15 @@ export class Game {
   fx = new Effects();
   private fxM = Array.from({ length: 150 }, () => mat4());
   private lastThrottle = 0;
+  /** Set while you are out of the car. */
+  onFoot: Walker | null = null;
+  private footCam = createCar();
+  private footPed = { id: 999, state: 'walk', pitch: 0, roll: 0, oy: 0, emote: 'wave', variant: 3, shirt: 6, pants: 1, x: 0, z: 0, yaw: 0, phase: 0, pace: 0 } as unknown as Ped;
+  private footM = [mat4(), mat4(), mat4(), mat4(), mat4()];
+  private roadFolk: { x: number; z: number }[] = [];
+  private savedCam = 0;
+  /** Where the camera, the minimap and the people look at: you on foot, otherwise the car. */
+  get focus(): { x: number; z: number; yaw: number } { return this.onFoot ?? this.car; }
   private beacon: GpuMesh;
   private arrow: GpuMesh;
   private sWheel: GpuMesh;
@@ -228,6 +240,8 @@ export class Game {
     this.tilt.calibrate();
     this.acc = 0;
     this.fx.reset();
+    this.onFoot = null;
+    this.hud.onFoot = false;
     if (mission.mode === 'free') this.toast('Free drive. Press R if you get stuck.');
   }
 
@@ -250,11 +264,21 @@ export class Game {
     if (this.scene !== 'play') return;
     if (c === 'pause') return this.hooks.pauseToggle();
     if (this.paused || this.ended) return;
+    if (c === 'use') return this.useCar();
+    if (this.onFoot && (c === 'camera' || c === 'gearUp' || c === 'gearDown')) {
+      if (c === 'camera') this.toast('The camera is fixed while you walk');
+      return;
+    }
     if (c === 'camera') {
       this.cam.mode = (this.cam.mode + 1) % CAMERA_MODES.length;
       this.hud.camera = CAMERA_MODES[this.cam.mode];
       this.toast('Camera: ' + this.hud.camera);
     } else if (c === 'reset') {
+      if (this.onFoot) {
+        const e = exitSpot(this.car);
+        this.onFoot = createWalker(e.x, e.z, e.yaw);
+        return this.toast('Back beside your car');
+      }
       const p = nearestLane(this.car.x, this.car.z, this.car.yaw);
       const manual = this.car.manual, nitro = this.car.nitro;
       this.car = createCar(p.x, p.z, p.yaw);
@@ -275,6 +299,30 @@ export class Game {
       if (!shiftGear(this.car, this.spec, c === 'gearUp' ? 1 : -1)) this.toast(c === 'gearUp' ? 'Cannot shift up' : 'Slow down first');
       else this.fx.shift(this.car, this.lastThrottle);
     }
+  }
+
+  /** F: get out of the car, or back in when you are standing next to it. */
+  useCar() {
+    if (this.scene !== 'play' || this.paused || this.ended || this.countdown > 0) return;
+    if (this.onFoot) {
+      if (!nearCar(this.onFoot, this.car)) return this.toast(`Too far from your car (${Math.round(distToCar(this.onFoot, this.car))} m). Walk to it and press F.`);
+      this.onFoot = null;
+      this.cam.mode = this.savedCam;
+      this.hud.camera = CAMERA_MODES[this.cam.mode];
+      this.cam.reset(this.car);
+      this.audio.play('click');
+      this.toast('Back in the car');
+      return;
+    }
+    if (this.mission.mode !== 'free') return this.toast('You can only get out in Free Drive');
+    if (!canExit(this.car)) return this.toast('Stop the car first');
+    const e = exitSpot(this.car);
+    this.onFoot = createWalker(e.x, e.z, e.yaw);
+    this.savedCam = this.cam.mode;
+    this.cam.mode = 0;
+    this.input.clear();
+    this.audio.play('click');
+    this.toast('On foot. Press F next to your car to get back in.');
   }
 
   // ---- garage drag -----------------------------------------------------------
@@ -341,17 +389,21 @@ export class Game {
     while (this.acc >= STEP && steps++ < 14) {
       this.acc -= STEP;
       this.time += STEP;
-      stepCar(car, spec, controls, this.world.colliders, STEP);
+      stepCar(car, spec, this.onFoot ? { ...NO_CONTROLS, handbrake: true } : controls, this.world.colliders, STEP);
+      if (this.onFoot) stepWalker(this.onFoot, controls, this.world.colliders, car, STEP);
       this.pedHitBuf.length = 0;
       const bumped = this.peds.update(STEP, this.time, car, this.pedHitBuf);
       if (bumped.length) this.onPedHit(bumped[0]);
-      this.traffic.update(STEP, this.time, car, this.peds.inRoad);
+      this.roadFolk.length = 0;
+      for (const q of this.peds.inRoad) this.roadFolk.push(q);
+      if (this.onFoot && walkerGround(this.onFoot) === 0) this.roadFolk.push(this.onFoot);
+      this.traffic.update(STEP, this.time, car, this.roadFolk);
       const hit = this.traffic.collide(car);
       if (hit > car.impact) car.impact = hit;
       if (live && this.progress) this.missionStep(STEP);
     }
     if (steps > 14) this.acc = 0;
-    this.fx.update(dt, car, controls.throttle);
+    this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
     this.lastThrottle = controls.throttle;
     if (car.impact > 2.5) {
       this.audio.play('crash', car.impact);
@@ -362,9 +414,13 @@ export class Game {
       this.endTimer -= dt;
       if (this.endTimer <= 0 && this.progress) this.finish();
     }
-    this.cam.update(car, this.save.settings.camDistance, this.world.colliders, dt, this.time, SEATS(spec.id));
-    this.audio.setInterior(this.cam.mode === 2);
-    this.audio.update(this.paused ? null : car, controls.throttle);
+    if (this.onFoot) {
+      const f = this.footCam, w = this.onFoot;
+      f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.y = walkerGround(w);
+      this.cam.update(f, Math.min(this.save.settings.camDistance, 5.5), this.world.colliders, dt, this.time, SEATS(spec.id));
+    } else this.cam.update(car, this.save.settings.camDistance, this.world.colliders, dt, this.time, SEATS(spec.id));
+    this.audio.setInterior(!this.onFoot && this.cam.mode === 2);
+    this.audio.update(this.paused || this.onFoot ? null : car, controls.throttle);
     this.updateHud();
   }
 
@@ -420,6 +476,7 @@ export class Game {
     h.nitro = c.nitro;
     h.boosting = c.boosting;
     h.manual = c.manual;
+    h.onFoot = this.onFoot !== null;
     if (!p) return;
     const m = p.mission;
     h.hasTimer = m.mode !== 'free';
@@ -435,8 +492,8 @@ export class Game {
       h.detail = `${p.holding.toFixed(1)} / ${m.hold} s`;
       h.progress = p.holding / m.hold!;
     } else {
-      h.objective = 'FREE DRIVE';
-      h.detail = 'Explore the city';
+      h.objective = this.onFoot ? 'ON FOOT' : 'FREE DRIVE';
+      h.detail = this.onFoot ? (nearCar(this.onFoot, c) ? 'Press F to get in' : `Your car: ${Math.round(distToCar(this.onFoot, c))} m`) : 'Explore the city';
       h.progress = 0;
       h.hasTimer = false;
     }
@@ -479,25 +536,28 @@ export class Game {
   private pedItems(items: DrawItem[], car: CarState) {
     const list = this.peds.list;
     while (this.pedM.length < list.length) this.pedM.push([mat4(), mat4(), mat4(), mat4(), mat4()]);
-    const L = this.pedLocal, z = this.pedPose;
     for (let k = 0; k < list.length; k++) {
       const p = list[k];
       if (Math.abs(p.x - car.x) > 115 || Math.abs(p.z - car.z) > 115) continue;
-      pedPose(p, this.time, z);
-      const M = this.pedM[k];
-      const v = VARIANTS[p.variant];
-      const shirt = SHIRTS[p.shirt], pants = PANTS[p.pants];
-      compose(M[0], z.x, z.y, z.z, z.yaw, z.pitch, z.roll);
-      items.push({ mesh: this.pedTorso[p.variant], model: M[0], tint: shirt });
-      compose(L, 0.255, 0.55, 0, 0, z.armL, z.armLz);
-      items.push({ mesh: this.pedArm[v.skin], model: multiply(M[1], M[0], L), tint: shirt });
-      compose(L, -0.255, 0.55, 0, 0, z.armR, z.armRz);
-      items.push({ mesh: this.pedArm[v.skin], model: multiply(M[2], M[0], L), tint: shirt });
-      compose(L, 0.1, 0, 0, 0, z.legL, 0);
-      items.push({ mesh: this.pedLeg, model: multiply(M[3], M[0], L), tint: pants });
-      compose(L, -0.1, 0, 0, 0, z.legR, 0);
-      items.push({ mesh: this.pedLeg, model: multiply(M[4], M[0], L), tint: pants });
+      this.personItems(items, p, this.pedM[k]);
     }
+  }
+
+  private personItems(items: DrawItem[], p: Ped, M: Mat4[]) {
+    const L = this.pedLocal, z = this.pedPose;
+    pedPose(p, this.time, z);
+    const v = VARIANTS[p.variant];
+    const shirt = SHIRTS[p.shirt], pants = PANTS[p.pants];
+    compose(M[0], z.x, z.y, z.z, z.yaw, z.pitch, z.roll);
+    items.push({ mesh: this.pedTorso[p.variant], model: M[0], tint: shirt });
+    compose(L, 0.255, 0.55, 0, 0, z.armL, z.armLz);
+    items.push({ mesh: this.pedArm[v.skin], model: multiply(M[1], M[0], L), tint: shirt });
+    compose(L, -0.255, 0.55, 0, 0, z.armR, z.armRz);
+    items.push({ mesh: this.pedArm[v.skin], model: multiply(M[2], M[0], L), tint: shirt });
+    compose(L, 0.1, 0, 0, 0, z.legL, 0);
+    items.push({ mesh: this.pedLeg, model: multiply(M[3], M[0], L), tint: pants });
+    compose(L, -0.1, 0, 0, 0, z.legR, 0);
+    items.push({ mesh: this.pedLeg, model: multiply(M[4], M[0], L), tint: pants });
   }
 
   private draw() {
@@ -541,6 +601,12 @@ export class Game {
       items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
     });
     this.pedItems(items, car);
+    if (this.onFoot) {
+      const w = this.onFoot, fp = this.footPed;
+      fp.x = w.x; fp.z = w.z; fp.yaw = w.yaw; fp.phase = w.phase; fp.pace = walkPace(w);
+      this.personItems(items, fp, this.footM);
+      glow.push({ mesh: this.beacon, model: compose(this.m[12], car.x, 0.05, car.z, 0, 0, 0, 0.6, 0.6, 0.6), tint: [0.1, 0.85, 1], alpha: 0.28 + Math.sin(t * 4) * 0.08 });
+    }
     if (car.boosting && !inside) {
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
       glow.push({ mesh: this.flame, model: compose(this.m[10], car.x - s * 2.35, car.y + 0.45, car.z - c * 2.35, car.yaw), alpha: 0.5 + Math.random() * 0.4 });

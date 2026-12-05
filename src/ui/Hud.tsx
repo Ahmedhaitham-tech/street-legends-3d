@@ -9,7 +9,7 @@ const MAP = 188;
 function drawMap(game: Game, canvas: HTMLCanvasElement, dpr: number) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const car = game.car, k = 0.4, R = MAP / 2;
+  const car = game.focus, k = 0.4, R = MAP / 2;
   const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
   const screen = (x: number, z: number): [number, number] => {
     const dx = x - car.x, dz = z - car.z;
@@ -97,6 +97,7 @@ export function Hud({ game }: { game: Game }) {
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const h = game.hud;
+      r.current.root?.classList.toggle('onfoot', h.onFoot);
       text('speed', String(Math.round(h.kmh)));
       text('gear', h.gear < 0 ? 'R' : String(h.gear));
       text('mode', h.manual ? 'MANUAL' : 'AUTO');
@@ -129,7 +130,7 @@ export function Hud({ game }: { game: Game }) {
   }, [game]);
 
   return (
-    <div className="hud" aria-live="off">
+    <div className="hud" aria-live="off" ref={set('root')}>
       <div className="hud-top">
         <div className="objective"><span ref={set('obj')} /><b ref={set('detail')} /></div>
         <div className="timer" ref={set('timer')} />
