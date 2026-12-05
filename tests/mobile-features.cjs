@@ -176,7 +176,7 @@ const grav = (deg, base = 0) => { const a = ((base + deg) * Math.PI) / 180; retu
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const icons = await p.evaluate(() => Object.fromEntries(['gasbtn', 'brakebtn', 'hbbtn', 'nitrobtn'].map((c) => { const b = document.querySelector('.' + c); return [c, { svg: !!b.querySelector('svg'), text: b.textContent }]; })));
   ok('icons: gas, brake, handbrake and nitro each have a picture', Object.values(icons).every((i) => i.svg), JSON.stringify(icons));
-  ok('icons: Arabic labels بنزين, فرامل, فرملة اليد', icons.gasbtn.text.includes('بنزين') && icons.brakebtn.text.includes('فرامل') && icons.hbbtn.text.includes('فرملة اليد'), JSON.stringify(icons));
+  ok('icons: no Arabic text on the pedal buttons', !/[\u0600-\u06FF]/.test(Object.values(icons).map((i) => i.text).join('')), JSON.stringify(icons));
   await p.screenshot({ path: `${out}/mf-wheel.png` });
   await p.close();
   p = await open({ steering: 'wheel', leftHand: true });

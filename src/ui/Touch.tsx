@@ -153,10 +153,10 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
         </div>
       )}
       <div className="pedals">
-        <Hold game={game} action="nitro" className="nitrobtn" label="Nitro"><NitroIcon /><b>N2O</b></Hold>
-        <Hold game={game} action="handbrake" className="hbbtn" label="Handbrake"><HandbrakeIcon /><b lang="ar">فرملة اليد</b></Hold>
-        <Hold game={game} action="brake" className="brakebtn" label="Brake and reverse"><BrakeIcon /><b>BRAKE</b><b lang="ar">فرامل</b></Hold>
-        <Hold game={game} action="throttle" className="gasbtn" label="Accelerate"><GasIcon /><b>GAS</b><b lang="ar">بنزين</b></Hold>
+        <Hold game={game} action="nitro" className="nitrobtn" label="Nitro"><NitroIcon /></Hold>
+        <Hold game={game} action="handbrake" className="hbbtn" label="Handbrake"><HandbrakeIcon /></Hold>
+        <Hold game={game} action="brake" className="brakebtn" label="Brake and reverse"><BrakeIcon /></Hold>
+        <Hold game={game} action="throttle" className="gasbtn" label="Accelerate"><GasIcon /></Hold>
       </div>
       {manual && (
         <div className="gears">

@@ -177,10 +177,12 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-/* Steering wheel and pedal icons (phones) */
-.wheelbox { position: absolute; left: 18px; bottom: 18px; width: 136px; height: 136px; touch-action: none; pointer-events: auto; transform: scale(var(--ts)); transform-origin: bottom left; color: rgba(255, 255, 255, .85); }
+/* Steering wheel and pedal icons (phones): grey, icon only */
+.pedals { height: 216px; }
+.gasbtn, .brakebtn, .hbbtn, .nitrobtn { display: flex; align-items: center; justify-content: center; padding: 0; color: rgba(255, 255, 255, .9); background: rgba(150, 155, 165, .38); border-color: rgba(255, 255, 255, .35); }
+.gasbtn { width: 88px; height: 136px; right: 0; bottom: 0; border-radius: 20px; } .brakebtn { width: 104px; height: 78px; right: 104px; bottom: 0; border-radius: 20px; }
+.hbbtn { width: 64px; height: 64px; right: 124px; bottom: 92px; border-radius: 16px; } .nitrobtn { width: 70px; height: 70px; right: 9px; bottom: 146px; background: rgba(39, 224, 255, .3); }
+.gasbtn.down, .brakebtn.down, .hbbtn.down { background: rgba(255, 106, 43, .6); }
+.tbtn svg { width: 56%; height: 56%; display: block; } .gasbtn svg, .brakebtn svg { width: 52%; height: auto; } .hbbtn svg { width: 74%; height: 74%; } .nitrobtn svg { width: 56%; height: 56%; color: #7defff; }
+.wheelbox { position: absolute; left: 18px; bottom: 18px; width: 136px; height: 136px; touch-action: none; pointer-events: auto; transform: scale(var(--ts)); transform-origin: bottom left; color: rgba(200, 204, 212, .85); }
 .wheeldisc { width: 100%; height: 100%; will-change: transform; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); } .wheeldisc svg { width: 100%; height: 100%; display: block; }
-.tbtn svg { width: 46%; height: 46%; display: block; } .tbtn b { font: 800 10px/1 var(--display); letter-spacing: .04em; font-style: normal; } .tbtn b[lang="ar"] { font-family: system-ui, "Segoe UI", Tahoma, sans-serif; font-size: 11px; letter-spacing: 0; }
-.gasbtn, .brakebtn, .hbbtn, .nitrobtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; }
-.gasbtn svg { width: 40%; height: 40%; color: #7dffa8; } .brakebtn svg { color: #ff8a96; } .nitrobtn svg { color: #7defff; width: 52%; height: 52%; } .hbbtn svg { width: 62%; height: 62%; color: #ffd36b; }
-.gasbtn b { font-size: 12px; } .brakebtn b, .hbbtn b { font-size: 9px; } .nitrobtn b { font-size: 9px; } .hbbtn b[lang="ar"] { font-size: 8px; }

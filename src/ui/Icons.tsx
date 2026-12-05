@@ -1,28 +1,26 @@
 // Small inline icons for the touch controls. They use currentColor so the button decides the colour.
 const base = { viewBox: '0 0 48 48', fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
 
-/** Tall, ribbed accelerator pedal. */
+/** Accelerator: double chevron pointing up. */
 export const GasIcon = () => (
-  <svg {...base}>
-    <path d="M17 6h14l3 36H14z" fill="currentColor" fillOpacity=".18" />
-    <path d="M19 14h10M19.8 21h8.4M20.6 28h6.8M21.4 35h5.2" />
+  <svg {...base} strokeWidth={4}>
+    <path d="M10 26l14-14 14 14M10 40l14-14 14 14" />
   </svg>
 );
 
-/** Wide, flat brake pedal. */
+/** Brake: single chevron pointing down. */
 export const BrakeIcon = () => (
-  <svg {...base}>
-    <rect x="7" y="14" width="34" height="20" rx="5" fill="currentColor" fillOpacity=".18" />
-    <path d="M14 21h20M14 27h20" />
+  <svg {...base} strokeWidth={4}>
+    <path d="M10 18l14 14 14-14" />
   </svg>
 );
 
-/** Handbrake: the lever with a circled P, as on a dashboard. */
+/** Handbrake: a lever with a grip on a base plate. */
 export const HandbrakeIcon = () => (
-  <svg {...base} strokeWidth={2.8}>
-    <circle cx="24" cy="24" r="11" />
-    <path d="M20.5 31V17h5a4.2 4.2 0 0 1 0 8.4h-5" />
-    <path d="M9 14.5a17 17 0 0 0 0 19M39 14.5a17 17 0 0 1 0 19" />
+  <svg {...base} strokeWidth={3.4}>
+    <path d="M8 40h32M14 34h20" />
+    <path d="M18 30L33 12" strokeWidth="7" />
+    <path d="M33 12l4-4" strokeWidth="9" />
   </svg>
 );
 
@@ -33,12 +31,12 @@ export const NitroIcon = () => (
   </svg>
 );
 
-/** Steering wheel with three spokes; the top is marked so you can see it turn. */
+/** Steering wheel: grey rim, hub and three spokes. The top is marked so you can see it turn. */
 export const WheelSvg = () => (
   <svg viewBox="0 0 120 120" aria-hidden focusable={false}>
-    <circle cx="60" cy="60" r="52" fill="rgba(12,14,24,.45)" stroke="currentColor" strokeWidth="9" />
-    <circle cx="60" cy="60" r="12" fill="currentColor" />
-    <path d="M10 60h26M84 60h26M60 72v38" stroke="currentColor" strokeWidth="9" strokeLinecap="round" />
-    <path d="M60 4v14" stroke="#ff6a2b" strokeWidth="9" strokeLinecap="round" />
+    <circle cx="60" cy="60" r="52" fill="rgba(20,22,30,.35)" stroke="currentColor" strokeWidth="9" />
+    <path d="M10 56q20-8 36 2M110 56q-20-8-36 2M60 74v38" stroke="currentColor" strokeWidth="11" strokeLinecap="round" fill="none" />
+    <circle cx="60" cy="62" r="15" fill="currentColor" />
+    <path d="M60 4v13" stroke="#ff6a2b" strokeWidth="8" strokeLinecap="round" />
   </svg>
 );
