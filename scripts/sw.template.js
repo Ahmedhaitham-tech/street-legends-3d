@@ -1,7 +1,7 @@
 // Service worker: after the first visit the whole game is stored on the device and works with no internet.
 // The build stamps a version into the cache name, so every new build gets a fresh cache and old ones are deleted.
 const CACHE = 'sl3d-__VERSION__';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './logo.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
