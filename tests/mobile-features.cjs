@@ -157,7 +157,7 @@ const grav = (deg, base = 0) => { const a = ((base + deg) * Math.PI) / 180; retu
   const steer = () => p.evaluate(() => window.__game.input.read().steer);
   ok('wheel: untouched means straight', (await steer()) === 0);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(0, 1), gas] });
-  const sweep = async (from, to, step, withGas) => { for (let d = from + step; step > 0 ? d <= to : d >= to; d += step) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: withGas ? [pt(d, 1), gas] : [pt(d, 1)] }); await p.waitForTimeout(60); } await p.waitForTimeout(250); };
+  const sweep = async (from, to, step, withGas, id = 1) => { for (let d = from + step; step > 0 ? d <= to : d >= to; d += step) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: withGas ? [pt(d, id), gas] : [pt(d, id)] }); await p.waitForTimeout(60); } await p.waitForTimeout(250); };
   await sweep(0, 90, 30, true);
   const s90 = await steer();
   ok('wheel: a quarter turn is only a little steering (like a real car)', s90 < -0.1 && s90 > -0.3, String(s90));
@@ -180,6 +180,25 @@ const grav = (deg, base = 0) => { const a = ((base + deg) * Math.PI) / 180; retu
   await sweep(0, -540, -30, false);
   const sl = await steer();
   ok('wheel: one and a half turns anticlockwise is full lock to the left', sl >= 0.97, String(sl));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // A quick right then left must not get stuck on the right.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(0, 1)] });
+  await sweep(0, 180, 30, false);
+  const right1 = await steer();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(80);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(0, 2)] });
+  await p.waitForTimeout(300);
+  const mid = await steer();
+  await sweep(0, -90, -30, false, 2);
+  const left1 = await steer();
+  ok('wheel: right then a quick left is not held back by the right turn', right1 < -0.2 && left1 > 0.05 && Math.abs(mid) < Math.abs(right1), `right ${right1.toFixed(2)}, still ${mid.toFixed(2)}, left ${left1.toFixed(2)}`);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(500);
+  // Touching right in the middle of the wheel does not make it jump.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 4, y: cy, id: 3 }] });
+  for (const [dx, dy] of [[-4, 3], [3, -4], [-3, -2], [4, 2]]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx + dx, y: cy + dy, id: 3 }] }); await p.waitForTimeout(60); }
+  ok('wheel: a finger wobbling in the middle does not spin it', Math.abs(await steer()) < 0.05, String(await steer()));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const icons = await p.evaluate(() => Object.fromEntries(['gasbtn', 'brakebtn', 'hbbtn', 'nitrobtn'].map((c) => { const b = document.querySelector('.' + c); return [c, { svg: !!b.querySelector('svg'), text: b.textContent }]; })));
   ok('icons: gas, brake, handbrake and nitro each have a picture', Object.values(icons).every((i) => i.svg), JSON.stringify(icons));

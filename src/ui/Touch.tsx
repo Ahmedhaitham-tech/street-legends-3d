@@ -34,7 +34,7 @@ function Tap({ onTap, className, children, label }: { onTap: () => void; classNa
 function Wheel({ game }: { game: Game }) {
   const frame = useRef<HTMLDivElement>(null);
   const disc = useRef<HTMLDivElement>(null);
-  const st = useRef({ id: -1, rot: 0, last: 0 });
+  const st = useRef({ id: -1, rot: 0, last: 0, moved: true });
   /** Like a real car: one and a half turns each way (540 degrees), full steering at the end. */
   const MAX = 540;
   const angleAt = (e: { clientX: number; clientY: number }) => {
@@ -47,7 +47,8 @@ function Wheel({ game }: { game: Game }) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const w = st.current;
-      if (w.id < 0) w.rot = Math.abs(w.rot) < 0.5 ? 0 : w.rot * Math.exp(-9 * dt);
+      // Let go, or grab it again before it has straightened and not yet turned it: it keeps returning to straight.
+      if (w.id < 0 || !w.moved) w.rot = Math.abs(w.rot) < 0.5 ? 0 : w.rot * Math.exp(-12 * dt);
       if (disc.current) disc.current.style.transform = `rotate(${w.rot}deg)`;
       game.input.wheel = Math.max(-1, Math.min(1, -w.rot / MAX));
       raf = requestAnimationFrame(loop);
@@ -67,14 +68,20 @@ function Wheel({ game }: { game: Game }) {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
         st.current.id = e.pointerId; st.current.last = angleAt(e);
+        // Grabbing a wheel that is still springing back starts a new turn from straight, so a quick right then left works.
+        st.current.moved = Math.abs(st.current.rot) < 1;
       }}
       onPointerMove={(e) => {
         const w = st.current;
         if (e.pointerId !== w.id) return;
         // Add up the small turns so the wheel can go round more than half a circle.
+        const box = frame.current!.getBoundingClientRect();
+        // Near the middle the angle jumps about wildly, so ignore the finger there.
+        if (Math.hypot(e.clientX - (box.left + box.width / 2), e.clientY - (box.top + box.height / 2)) < box.width * 0.12) return;
         const a = angleAt(e);
         const d = ((((a - w.last + 180) % 360) + 360) % 360) - 180;
         w.last = a;
+        if (Math.abs(d) > 0.5) w.moved = true;
         w.rot = Math.max(-MAX, Math.min(MAX, w.rot + d));
       }}
       onPointerUp={release}
