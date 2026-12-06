@@ -17,7 +17,10 @@ const ok = (n, c) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL '
   ok('no flash before pressing H', (await fl()) === 0);
   await p.keyboard.press('KeyH');
   ok('H starts the headlight flash', (await fl()) > 0.2);
+  await p.evaluate(() => { const g = window.__game; window.__h = setInterval(() => { g.flashT = 0.39; }, 4); });
+  await p.waitForTimeout(300);
   await p.screenshot({ path: path.join(out, 'flash.png') });
+  await p.evaluate(() => clearInterval(window.__h));
   await p.waitForTimeout(1200);
   ok('flash ends by itself', (await fl()) === 0);
   await p.keyboard.press('KeyH'); await p.waitForTimeout(700); await p.keyboard.press('KeyH');

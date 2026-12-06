@@ -4,7 +4,7 @@ import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
 import { hex } from '../engine/mesh';
 import { buildWorld, nearestLane, World } from './world';
 import {
-  CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, arrowMesh, podiumMesh, cockpitMesh,
+  CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
 } from './cars';
 import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, REACH } from './onfoot';
@@ -106,6 +106,7 @@ export class Game {
   /** Where the camera, the minimap and the people look at: you on foot, otherwise the car. */
   get focus(): { x: number; z: number; yaw: number } { return this.onFoot ?? this.car; }
   private beacon: GpuMesh;
+  private beam: GpuMesh;
   private arrow: GpuMesh;
   private sWheel: GpuMesh;
   private cluster: GpuMesh;
@@ -121,7 +122,7 @@ export class Game {
   private lastHorn = -9;
   /** Seconds left of the headlight flash that comes with the horn (H). */
   flashT = 0;
-  private flashM = [mat4(), mat4()];
+  private flashM = [mat4(), mat4(), mat4(), mat4()];
   private lastBumpToast = -9;
   private m = Array.from({ length: 16 }, () => mat4());
   private trafficM: Mat4[] = [];
@@ -146,6 +147,7 @@ export class Game {
     this.backfire = this.renderer.upload(backfireMesh());
     this.fx.onPop = (st) => this.audio.play('pop', st);
     this.beacon = this.renderer.upload(beaconMesh());
+    this.beam = this.renderer.upload(beamMesh());
     this.arrow = this.renderer.upload(arrowMesh());
     this.sWheel = this.renderer.upload(steeringWheelMesh());
     this.cluster = this.renderer.upload(clusterMesh());
@@ -698,7 +700,9 @@ export class Game {
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
       for (let i = 0; i < 2; i++) {
         const side = i ? 1 : -1;
-        glow.push({ mesh: this.puff, model: compose(this.flashM[i], car.x + s * 2.2 + c * 0.7 * side, car.y + 0.7, car.z + c * 2.2 - s * 0.7 * side, 0, 0, 0, 2.6, 2.6, 2.6), tint: [1, 0.97, 0.85], alpha: 0.9 });
+        const hx = car.x + s * 2.1 + c * 0.72 * side, hz = car.z + c * 2.1 - s * 0.72 * side;
+        glow.push({ mesh: this.puff, model: compose(this.flashM[i], hx, car.y + 0.62, hz, 0, 0, 0, 1.0, 1.0, 1.0), tint: [1, 0.97, 0.85], alpha: 0.95 });
+        glow.push({ mesh: this.beam, model: compose(this.flashM[2 + i], hx, car.y + 0.06, hz, car.yaw + 0.05 * side), tint: [1, 0.95, 0.75], alpha: 0.4 });
       }
     }
     if (car.boosting && !inside) {

@@ -187,6 +187,23 @@ export function beaconMesh(): MeshData {
   return b.build();
 }
 
+/** Flat wedge of headlight on the road, from z=0 to z=24 along +Z (both sides drawn). */
+export function beamMesh(): MeshData {
+  const b = new MeshBuilder();
+  const L = 20, N = 8, near = 0.3, far = 2.4;
+  for (let i = 0; i < N; i++) {
+    const z0 = (i / N) * L, z1 = ((i + 1) / N) * L;
+    const w0 = near + (far - near) * (i / N), w1 = near + (far - near) * ((i + 1) / N);
+    const k = Math.pow(1 - (i + 0.5) / N, 1.6);
+    const c: Vec3 = [k, k, k];
+    for (const f of [1, -1]) {
+      if (f > 0) { b.tri([-w0, 0, z0], [w0, 0, z0], [w1, 0, z1], c, MAT.GLOW); b.tri([-w0, 0, z0], [w1, 0, z1], [-w1, 0, z1], c, MAT.GLOW); }
+      else { b.tri([-w0, 0, z0], [w1, 0, z1], [w0, 0, z0], c, MAT.GLOW); b.tri([-w0, 0, z0], [-w1, 0, z1], [w1, 0, z1], c, MAT.GLOW); }
+    }
+  }
+  return b.build();
+}
+
 /** Arrow pointing along +Z. */
 export function arrowMesh(): MeshData {
   const b = new MeshBuilder();
