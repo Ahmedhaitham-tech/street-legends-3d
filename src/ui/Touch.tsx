@@ -35,8 +35,8 @@ function Wheel({ game }: { game: Game }) {
   const frame = useRef<HTMLDivElement>(null);
   const disc = useRef<HTMLDivElement>(null);
   const st = useRef({ id: -1, rot: 0, last: 0, moved: true });
-  /** Like a real car: one and a half turns each way (540 degrees), full steering at the end. */
-  const MAX = 540;
+  /** Half a turn each way (180 degrees) is full lock: easy with one thumb on a phone. */
+  const MAX = 180;
   const angleAt = (e: { clientX: number; clientY: number }) => {
     const r = frame.current!.getBoundingClientRect();
     return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
