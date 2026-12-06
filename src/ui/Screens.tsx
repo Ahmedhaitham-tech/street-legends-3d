@@ -11,6 +11,7 @@ const MODES: { id: Mode; name: string; blurb: string }[] = [
   { id: 'free', name: 'Free Drive', blurb: 'No timer. Just you and the city.' },
   { id: 'race', name: 'Checkpoint Race', blurb: 'Hit every checkpoint before time runs out.' },
   { id: 'speed', name: 'Speed Challenge', blurb: 'Reach the target speed and hold it.' },
+  { id: 'getaway', name: 'Getaway', blurb: 'The police are after you. Lose them, or stay free until the timer ends.' },
 ];
 
 export function Panel({ title, onBack, children, wide }: { title: string; onBack?: () => void; children: ReactNode; wide?: boolean }) {
@@ -173,6 +174,7 @@ export function Settings({ back, bump }: { back: () => void; bump: () => void })
       <Seg label="Gearbox" value={s.transmission} options={[['auto', 'Automatic'], ['manual', 'Manual']]} onChange={(v) => set({ transmission: v })} />
       <Slider label="Camera distance" value={s.camDistance} min={5} max={14} step={1} onChange={(v) => set({ camDistance: v })} show={s.camDistance + ' m'} />
       <Seg label="Traffic" value={s.traffic} options={[['off', 'Off'], ['light', 'Light'], ['normal', 'Normal']]} onChange={(v) => set({ traffic: v })} />
+      <Seg label="Police" value={s.police ? 'on' : 'off'} options={[['on', 'On'], ['off', 'Off']]} onChange={(v) => set({ police: v === 'on' })} />
       <Seg label="People" value={s.people} options={[['off', 'Off'], ['few', 'Few'], ['many', 'Many']]} onChange={(v) => set({ people: v })} />
       <h3>Graphics</h3>
       <Seg label="Quality" value={s.quality} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]} onChange={(v) => set({ quality: v })} />
@@ -246,7 +248,8 @@ export function ResultScreen({ r, retry, next, quit }: { r: Result; retry: () =>
     <div className="modal">
       <section className={'dialog result ' + (r.won ? 'won' : 'lost')} role="dialog" aria-label="Result">
         <small>{r.mission.name}</small>
-        <h2>{r.won ? 'Mission Complete' : "Time's Up"}</h2>
+        <h2>{r.won ? (r.mission.mode === 'getaway' ? (r.stars >= 3 ? 'You Got Away' : 'You Survived') : 'Mission Complete') : r.busted ? 'BUSTED' : "Time's Up"}</h2>
+        {r.busted && <p className="blurb">The police caught you. Next time keep moving.</p>}
         {r.won && <Stars n={r.stars} />}
         <dl>
           <div><dt>Time</dt><dd>{fmtTime(r.time)}</dd></div>

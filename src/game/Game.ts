@@ -8,6 +8,7 @@ import {
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
 } from './cars';
 import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, REACH } from './onfoot';
+import { Police, CRIME, BUST_TIME } from './police';
 import { Effects, puffMesh, backfireMesh, puffAlpha, puffSize, POP_LIFE } from './effects';
 import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
 import { Traffic, signalUniform } from './traffic';
@@ -28,12 +29,16 @@ export interface Hud {
   countdown: string; message: string; messageT: number; manual: boolean; camera: string;
   /** True while you are walking instead of driving. */
   onFoot: boolean;
+  /** Police: stars (0-3), whether a police car can see you, and how close you are to being busted (0-1). */
+  wanted: number; spotted: boolean; bust: number;
 }
 
 export interface Result {
   mission: Mission; won: boolean; stars: number; time: number; topSpeed: number; distance: number; newBest: boolean; best: number;
   /** Pedestrians knocked over during the run */
   hits: number;
+  /** True when the run ended because the police caught you */
+  busted: boolean;
 }
 
 export interface Hooks {
@@ -54,7 +59,7 @@ export class Game {
   readonly cam = new ChaseCamera();
   readonly hud: Hud = {
     kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
-    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false,
+    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0,
   };
   hooks: Hooks = { pauseToggle() {}, result() {} };
   scene: Scene = 'attract';
@@ -87,6 +92,10 @@ export class Game {
   fx = new Effects();
   private fxM = Array.from({ length: 150 }, () => mat4());
   private lastThrottle = 0;
+  /** The wanted level and the police cars chasing you. */
+  police = new Police();
+  private copMesh: GpuMesh;
+  private copM = Array.from({ length: 6 }, () => [mat4(), mat4(), mat4()]);
   /** Set while you are out of the car. */
   onFoot: Walker | null = null;
   private footCam = createCar();
@@ -128,6 +137,9 @@ export class Game {
     this.wheel = this.renderer.upload(wheelMesh());
     this.flame = this.renderer.upload(flameMesh());
     this.puff = this.renderer.upload(puffMesh());
+    this.copMesh = this.renderer.upload(trafficMesh(0, true));
+    this.police.onStars = (s, before) => this.onStars(s, before);
+    this.police.onBusted = () => this.getBusted();
     this.backfire = this.renderer.upload(backfireMesh());
     this.fx.onPop = (st) => this.audio.play('pop', st);
     this.beacon = this.renderer.upload(beaconMesh());
@@ -182,6 +194,7 @@ export class Game {
     this.hud.manual = this.car.manual;
     this.haptics.enabled = s.haptics;
     this.fx.quality = s.quality === 'low' ? 0.45 : 1;
+    this.police.enabled = s.police || this.mission?.mode === 'getaway';
     this.tilt.sens = s.tiltSens;
     this.input.useTilt = s.steering === 'tilt';
   }
@@ -240,6 +253,9 @@ export class Game {
     this.tilt.calibrate();
     this.acc = 0;
     this.fx.reset();
+    this.police.reset();
+    this.police.enabled = this.save.settings.police || mission.mode === 'getaway';
+    if (mission.wanted) this.police.setHeat(mission.wanted);
     this.onFoot = null;
     this.hud.onFoot = false;
     if (mission.mode === 'free') this.toast('Free drive. Press R if you get stuck.');
@@ -315,6 +331,7 @@ export class Game {
       return;
     }
     if (this.mission.mode !== 'free') return this.toast('You can only get out in Free Drive');
+    if (this.police.stars > 0) return this.toast('Lose the police first');
     if (!canExit(this.car)) return this.toast('Stop the car first');
     const e = exitSpot(this.car);
     this.onFoot = createWalker(e.x, e.z, e.yaw);
@@ -354,6 +371,7 @@ export class Game {
     h.messageT = Math.max(0, h.messageT - dt);
     if (this.scene === 'garage') {
       if (!this.dragging) this.garageYaw += dt * 0.35;
+      this.audio.setSiren(0);
       this.audio.update(null, 0);
       return;
     }
@@ -361,10 +379,11 @@ export class Game {
       this.time += dt;
       this.peds.update(dt, this.time, null);
       this.traffic.update(dt, this.time, null, this.peds.inRoad);
+      this.audio.setSiren(0);
       this.audio.update(null, 0);
       return;
     }
-    if (this.paused) return;
+    if (this.paused) { this.audio.setSiren(0); return; }
     const car = this.car;
     const spec = this.spec;
     const live = this.countdown <= 0 && !this.ended;
@@ -400,10 +419,20 @@ export class Game {
       this.traffic.update(STEP, this.time, car, this.roadFolk);
       const hit = this.traffic.collide(car);
       if (hit > car.impact) car.impact = hit;
+      if (live && this.police.enabled) {
+        if (hit > 6) this.police.crime(CRIME.crash);
+        this.police.update(STEP, car, this.world.colliders);
+        for (const cop of this.police.cops) this.traffic.collide(cop.car);
+      }
       if (live && this.progress) this.missionStep(STEP);
     }
     if (steps > 14) this.acc = 0;
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
+    {
+      let nearest = Infinity;
+      if (this.police.stars > 0) for (const c of this.police.cops) nearest = Math.min(nearest, c.dist);
+      this.audio.setSiren(nearest < 170 ? Math.pow(1 - nearest / 170, 1.3) : 0);
+    }
     this.lastThrottle = controls.throttle;
     if (car.impact > 2.5) {
       this.audio.play('crash', car.impact);
@@ -425,6 +454,7 @@ export class Game {
   }
 
   private onPedHit(h: PedHit) {
+    this.police.crime(CRIME.pedestrian);
     this.audio.play('thud');
     this.cam.bump(Math.min(8, 2 + h.speed * 0.2));
     if (this.time - this.lastBumpToast > 4) {
@@ -444,8 +474,41 @@ export class Game {
       this.ended = true;
       this.endTimer = 1.4;
       this.audio.play(ev === 'won' ? 'win' : 'lose');
-      this.hud.countdown = ev === 'won' ? 'FINISH!' : "TIME'S UP";
+      this.hud.countdown = ev === 'won' ? (p.mission.mode === 'getaway' ? 'SURVIVED!' : 'FINISH!') : "TIME'S UP";
     }
+  }
+
+  /** Wanted level changed. */
+  private onStars(s: number, before: number) {
+    if (this.scene !== 'play') return;
+    if (s > before) {
+      this.audio.play('beep');
+      this.toast(`WANTED  ${'\u2605'.repeat(s)}`);
+    } else if (s === 0) {
+      this.audio.play('checkpoint');
+      this.toast('You lost the police!');
+      const p = this.progress;
+      if (p && p.mission.mode === 'getaway' && p.status === 'running' && !this.ended) {
+        p.status = 'won';
+        p.how = 'escaped';
+        this.ended = true;
+        this.endTimer = 1.4;
+        this.audio.play('win');
+        this.hud.countdown = 'ESCAPED!';
+      }
+    } else this.toast(`WANTED  ${'\u2605'.repeat(s)}`);
+  }
+
+  /** A police car held you still for long enough. */
+  private getBusted() {
+    const p = this.progress;
+    if (this.ended || !p || p.status !== 'running') return;
+    p.status = 'lost';
+    p.how = 'busted';
+    this.ended = true;
+    this.endTimer = 1.8;
+    this.audio.play('lose');
+    this.hud.countdown = 'BUSTED';
   }
 
   private finish() {
@@ -464,7 +527,7 @@ export class Game {
     this.input.capture = false;
     this.hooks.result({
       mission: p.mission, won, stars: st, time: p.elapsed, topSpeed: p.topSpeed, distance: p.distance, newBest,
-      best: this.save.records[p.mission.id]?.best ?? 0, hits: this.peds.hits,
+      best: this.save.records[p.mission.id]?.best ?? 0, hits: this.peds.hits, busted: p.how === 'busted',
     });
   }
 
@@ -477,6 +540,9 @@ export class Game {
     h.boosting = c.boosting;
     h.manual = c.manual;
     h.onFoot = this.onFoot !== null;
+    h.wanted = this.police.enabled ? this.police.stars : 0;
+    h.spotted = this.police.seen;
+    h.bust = this.police.bust / BUST_TIME;
     if (!p) return;
     const m = p.mission;
     h.hasTimer = m.mode !== 'free';
@@ -487,13 +553,17 @@ export class Game {
       h.objective = `CHECKPOINT ${Math.min(p.index + 1, m.route!.length)} / ${m.route!.length}`;
       h.detail = `${Math.round(d)} m`;
       h.progress = p.index / m.route!.length;
+    } else if (m.mode === 'getaway') {
+      h.objective = this.police.stars > 0 ? 'ESCAPE THE POLICE' : 'YOU LOST THEM';
+      h.detail = this.police.stars > 0 ? (this.police.seen ? 'They see you' : 'Out of sight') : '';
+      h.progress = 1 - p.timeLeft / m.time;
     } else if (m.mode === 'speed') {
       h.objective = `HOLD ${m.target} KM/H`;
       h.detail = `${p.holding.toFixed(1)} / ${m.hold} s`;
       h.progress = p.holding / m.hold!;
     } else {
-      h.objective = this.onFoot ? 'ON FOOT' : 'FREE DRIVE';
-      h.detail = this.onFoot ? (nearCar(this.onFoot, c) ? 'Press F to get in' : `Your car: ${Math.round(distToCar(this.onFoot, c))} m`) : 'Explore the city';
+      h.objective = this.onFoot ? 'ON FOOT' : this.police.stars > 0 ? 'POLICE CHASE' : 'FREE DRIVE';
+      h.detail = this.police.stars > 0 ? (this.police.seen ? 'They see you' : 'Out of sight') : this.onFoot ? (nearCar(this.onFoot, c) ? 'Press F to get in' : `Your car: ${Math.round(distToCar(this.onFoot, c))} m`) : 'Explore the city';
       h.progress = 0;
       h.hasTimer = false;
     }
@@ -601,6 +671,18 @@ export class Game {
       items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
     });
     this.pedItems(items, car);
+    if (this.police.enabled) {
+      this.police.cops.forEach((cop, k) => {
+        if (k >= this.copM.length || cop.dist > 320) return;
+        const c = cop.car, M = this.copM[k];
+        items.push({ mesh: this.copMesh, model: compose(M[0], c.x, c.y, c.z, c.yaw, c.pitch, c.roll), tint: [0.93, 0.95, 1] });
+        const s = Math.sin(c.yaw), co = Math.cos(c.yaw), flip = Math.sin(t * 13 + cop.id * 1.7) > 0;
+        for (const side of [-1, 1]) {
+          const on = (side < 0) === flip;
+          glow.push({ mesh: this.puff, model: compose(M[side < 0 ? 1 : 2], c.x + co * 0.25 * side - s * 0.35, c.y + 1.9, c.z - s * 0.25 * side - co * 0.35, 0, 0, 0, on ? 2.4 : 0.9, on ? 2.4 : 0.9, on ? 2.4 : 0.9), tint: side < 0 ? [1, 0.12, 0.1] : [0.15, 0.35, 1], alpha: on ? 0.55 : 0.1 });
+        }
+      });
+    }
     if (this.onFoot) {
       const w = this.onFoot, fp = this.footPed;
       fp.x = w.x; fp.z = w.z; fp.yaw = w.yaw; fp.phase = w.phase; fp.pace = walkPace(w);

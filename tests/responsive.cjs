@@ -32,7 +32,7 @@ const overlaps = () => {
   const items = [];
   const add = (sel, kind) => document.querySelectorAll(sel).forEach((e) => { const r = e.getBoundingClientRect(); if (r.width > 4 && r.height > 4 && getComputedStyle(e).visibility !== 'hidden') items.push({ kind, name: sel + (e.getAttribute('aria-label') ? `[${e.getAttribute('aria-label')}]` : ''), r }); });
   add('.tbtn', 'btn'); add('.tiltwheel', 'btn'); add('.wheelbox', 'btn');
-  for (const s of ['.speedo', '.mapwrap', '.hud-top', '.timer', '.objective', '.progress', '.nitro', '.gearbox']) add(s, 'hud');
+  for (const s of ['.speedo', '.mapwrap', '.hud-top', '.timer', '.objective', '.progress', '.nitro', '.gearbox', '.wanted']) add(s, 'hud');
   const res = [], seen = new Set();
   const inter = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
@@ -76,13 +76,17 @@ const overlaps = () => {
       await p.waitForTimeout(600);
       await check('driving'); await shot('driving');
       checks++; for (const m of await p.evaluate(overlaps)) bad(vp, 'driving', m);
+      await p.evaluate(() => window.__game.police.setHeat(95)); await p.waitForTimeout(500);
+      await check('wanted'); await shot('wanted');
+      checks++; for (const m of await p.evaluate(overlaps)) bad(vp, 'wanted', m);
+      await p.evaluate(() => window.__game.police.setHeat(0)); await p.waitForTimeout(200);
       await p.evaluate(() => window.__game.hooks.pauseToggle()); await p.waitForTimeout(300);
       await check('paused'); await shot('paused');
       await tap('#quit'); await p.waitForTimeout(300);
       // Result screen with a made-up result.
       await tap('#play');
       await p.waitForFunction(() => window.__game.scene === 'play').catch(() => {});
-      await p.evaluate(() => { const g = window.__game; g.hooks.result({ mission: g.mission, won: true, stars: 3, time: 83.4, topSpeed: 212, distance: 2310, newBest: true, best: 83.4, hits: 2 }); });
+      await p.evaluate(() => { const g = window.__game; g.hooks.result({ mission: g.mission, won: true, stars: 3, time: 83.4, topSpeed: 212, distance: 2310, newBest: true, best: 83.4, hits: 2, busted: false }); });
       await p.waitForTimeout(400); await check('result'); await shot('result');
       await p.evaluate(() => document.querySelector('#quit')?.click()); await p.waitForTimeout(400);
     }

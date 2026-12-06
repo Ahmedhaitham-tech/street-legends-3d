@@ -128,7 +128,7 @@ export function wheelMesh(): MeshData {
 }
 
 /** Simpler civilian vehicles; wheels are baked in to keep draw calls low. */
-export function trafficMesh(kind: number): MeshData {
+export function trafficMesh(kind: number, police = false): MeshData {
   const b = new MeshBuilder();
   const long = kind === 1 ? 2.35 : kind === 2 ? 1.85 : 2.15;
   loft(b, [[-long, 0.42, 1.0, 0.9, 0.86], [long * 0.6, 0.38, 0.96, 0.92, 0.88], [long, 0.42, 0.74, 0.86, 0.76]], WHITE, MAT.PAINT);
@@ -140,6 +140,12 @@ export function trafficMesh(kind: number): MeshData {
     loft(b, [[rear, 0.98, 1.05, 0.84, 0.78], [rear + 0.45, 0.98, 1.6, 0.84, 0.66], [0.35, 0.96, 1.6, 0.84, 0.66], [1.1, 0.93, 0.98, 0.84, 0.78]], GLASS, MAT.GLASS);
     loft(b, [[rear + 0.4, 1.595, 1.66, 0.68, 0.64], [0.38, 1.595, 1.66, 0.68, 0.64]], WHITE, MAT.PAINT);
     if (kind === 3) b.box(0, 1.8, -0.35, 0.8, 0.24, 0.32, hex('#ffd22e'), MAT.GLOW);
+    if (police) {
+      // Roof light bar: a dark housing with a red and a blue lens.
+      b.box(0, 1.72, -0.35, 0.95, 0.1, 0.36, hex('#15171d'), MAT.METAL);
+      b.box(-0.25, 1.8, -0.35, 0.36, 0.1, 0.3, hex('#ff2a2a'), MAT.GLOW);
+      b.box(0.25, 1.8, -0.35, 0.36, 0.1, 0.3, hex('#2a6bff'), MAT.GLOW);
+    }
   }
   for (const s of [-1, 1]) {
     b.box(s * 0.55, 0.66, long + 0.01, 0.34, 0.14, 0.06, HEAD, MAT.GLOW);

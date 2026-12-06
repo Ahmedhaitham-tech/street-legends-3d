@@ -50,6 +50,12 @@ function drawMap(game: Game, canvas: HTMLCanvasElement, dpr: number) {
     const [x, y] = screen(q.x, q.z);
     if (Math.hypot(x - R, y - R) < R) ctx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
   }
+  for (const c of game.police.cops) {
+    const [x, y] = screen(c.car.x, c.car.z);
+    if (Math.hypot(x - R, y - R) >= R) continue;
+    ctx.fillStyle = Math.floor(performance.now() / 250) % 2 ? '#ff3b30' : '#3a7bff';
+    ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
   const p = game.progress;
   if (p && p.mission.mode === 'race') {
     const route = p.mission.route!;
@@ -98,6 +104,15 @@ export function Hud({ game }: { game: Game }) {
       raf = requestAnimationFrame(loop);
       const h = game.hud;
       r.current.root?.classList.toggle('onfoot', h.onFoot);
+      const wn = r.current.wanted!;
+      wn.style.display = h.wanted > 0 ? '' : 'none';
+      if (h.wanted > 0) {
+        wn.classList.toggle('seen', h.spotted);
+        Array.from(r.current.stars!.children).forEach((s, i) => s.classList.toggle('on', i < h.wanted));
+        text('wmsg', h.spotted ? 'SPOTTED' : 'SEARCHING');
+        wn.classList.toggle('busting', h.bust > 0.02);
+        r.current.bust!.style.width = Math.min(100, h.bust * 100) + '%';
+      }
       text('speed', String(Math.round(h.kmh)));
       text('gear', h.gear < 0 ? 'R' : String(h.gear));
       text('mode', h.manual ? 'MANUAL' : 'AUTO');
@@ -135,6 +150,11 @@ export function Hud({ game }: { game: Game }) {
         <div className="objective"><span ref={set('obj')} /><b ref={set('detail')} /></div>
         <div className="timer" ref={set('timer')} />
         <div className="progress"><i ref={set('prog')} /></div>
+        <div className="wanted" ref={set('wanted')} style={{ display: 'none' }}>
+          <span ref={set('stars')}><i>{'\u2605'}</i><i>{'\u2605'}</i><i>{'\u2605'}</i></span>
+          <em ref={set('wmsg')} />
+          <u><s ref={set('bust')} /></u>
+        </div>
       </div>
       <div className="mapwrap"><canvas ref={set('map')} style={{ width: MAP, height: MAP }} /></div>
       <div className="speedo">

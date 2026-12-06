@@ -26,6 +26,7 @@ export class GameAudio {
   private muted = false;
   private interior = false;
   private wasBoosting = false;
+  private siren: { osc: OscillatorNode; gain: GainNode } | null = null;
   /** Count of effects played, handy for diagnostics. */
   played: { [k: string]: number } = {};
 
@@ -115,6 +116,30 @@ export class GameAudio {
   }
 
   /** Continuous driving sounds. Pass null to silence them (menus and pause). */
+  /** Police siren, 0 = silent, 1 = right next to you. */
+  setSiren(level: number) {
+    const g = this.g;
+    if (!g || (level <= 0.001 && !this.siren)) return;
+    if (!this.siren) {
+      const osc = g.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      const lp = g.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1700;
+      const gain = g.ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(g.master);
+      osc.start();
+      this.siren = { osc, gain };
+    }
+    const t = g.ctx.currentTime;
+    this.siren.osc.frequency.setTargetAtTime(820 + 330 * Math.sign(Math.sin(t * 3.1)) * 0.5 + 330 * Math.sin(t * 3.1) * 0.5, t, 0.04);
+    this.siren.gain.gain.setTargetAtTime(this.muted ? 0 : Math.max(0, level) * 0.05, t, 0.15);
+    this.played.siren = (this.played.siren ?? 0) + (level > 0.01 ? 1 : 0);
+  }
+
   update(car: CarState | null, throttle: number) {
     const g = this.g;
     if (!g) return;

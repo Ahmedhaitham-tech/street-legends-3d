@@ -12,6 +12,8 @@ export interface Settings {
   camDistance: number;
   traffic: 'off' | 'light' | 'normal';
   people: 'off' | 'few' | 'many';
+  /** Police chase you after crashes in Free Drive (always on in Getaway). */
+  police: boolean;
   /** Phone and tablet */
   steering: 'buttons' | 'wheel' | 'tilt';
   tiltSens: number;
@@ -33,7 +35,7 @@ const KEY = 'street-legends-3d.v1';
 export function defaultSave(mobile = false): Save {
   return {
     garage: { car: CARS[0].id, color: PAINTS[0] },
-    settings: { volume: 0.7, engine: 0.7, muted: false, transmission: 'auto', quality: mobile ? 'low' : 'medium', camDistance: 8, traffic: 'normal', people: mobile ? 'few' : 'many',
+    settings: { volume: 0.7, engine: 0.7, muted: false, transmission: 'auto', quality: mobile ? 'low' : 'medium', camDistance: 8, traffic: 'normal', people: mobile ? 'few' : 'many', police: true,
       steering: mobile ? 'wheel' : 'buttons', tiltSens: 1, haptics: true, controlSize: 'medium', leftHand: false, fullscreen: true },
     records: {},
     lastMission: 'free',
@@ -56,6 +58,7 @@ export function parseSave(text: string | null, mobile = false): Save {
     if (['low', 'medium', 'high'].includes(t.quality)) d.settings.quality = t.quality;
     if (['off', 'light', 'normal'].includes(t.traffic)) d.settings.traffic = t.traffic;
     if (['off', 'few', 'many'].includes(t.people)) d.settings.people = t.people;
+    if (typeof t.police === 'boolean') d.settings.police = t.police;
     if (['buttons', 'wheel', 'tilt'].includes(t.steering)) d.settings.steering = t.steering;
     if (Number.isFinite(t.tiltSens)) d.settings.tiltSens = clamp(t.tiltSens, 0.5, 1.8);
     if (typeof t.haptics === 'boolean') d.settings.haptics = t.haptics;
