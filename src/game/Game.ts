@@ -119,6 +119,9 @@ export class Game {
   private pedPose: PedPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, legL: 0, legR: 0, armL: 0, armR: 0, armLz: 0, armRz: 0 };
   private pedHitBuf: PedHit[] = [];
   private lastHorn = -9;
+  /** Seconds left of the headlight flash that comes with the horn (H). */
+  flashT = 0;
+  private flashM = [mat4(), mat4()];
   private lastBumpToast = -9;
   private m = Array.from({ length: 16 }, () => mat4());
   private trafficM: Mat4[] = [];
@@ -307,8 +310,9 @@ export class Game {
       s.camDistance = clamp(s.camDistance + (c === 'zoomIn' ? -1 : 1), 5, 14);
       this.persist();
     } else if (c === 'horn') {
-      if (this.time - this.lastHorn < 0.45) return;
+      if (this.time - this.lastHorn < 0.16) return;
       this.lastHorn = this.time;
+      this.flashT = 0.4;
       this.audio.play('horn');
       this.peds.honk(this.car);
     } else if (c === 'gearUp' || c === 'gearDown') {
@@ -428,6 +432,7 @@ export class Game {
     }
     if (steps > 14) this.acc = 0;
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
+    if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);
     {
       let nearest = Infinity;
       if (this.police.stars > 0) for (const c of this.police.cops) nearest = Math.min(nearest, c.dist);
@@ -688,6 +693,13 @@ export class Game {
       fp.x = w.x; fp.z = w.z; fp.yaw = w.yaw; fp.phase = w.phase; fp.pace = walkPace(w);
       this.personItems(items, fp, this.footM);
       glow.push({ mesh: this.beacon, model: compose(this.m[12], car.x, 0.05, car.z, 0, 0, 0, 0.6, 0.6, 0.6), tint: [0.1, 0.85, 1], alpha: 0.28 + Math.sin(t * 4) * 0.08 });
+    }
+    if (this.flashT > 0 && (this.flashT > 0.27 || (this.flashT < 0.2 && this.flashT > 0.07))) {
+      const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
+      for (let i = 0; i < 2; i++) {
+        const side = i ? 1 : -1;
+        glow.push({ mesh: this.puff, model: compose(this.flashM[i], car.x + s * 2.2 + c * 0.7 * side, car.y + 0.7, car.z + c * 2.2 - s * 0.7 * side, 0, 0, 0, 2.6, 2.6, 2.6), tint: [1, 0.97, 0.85], alpha: 0.9 });
+      }
     }
     if (car.boosting && !inside) {
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);

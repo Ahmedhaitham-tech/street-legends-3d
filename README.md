@@ -12,7 +12,7 @@ A 3D city driving game that runs in the browser. Free drive, checkpoint races an
 | Space | Handbrake |
 | Shift | Nitro (automatic gearbox) |
 | Shift+O / Shift+L | Gear up / down (manual gearbox; nitro moves to N) |
-| H | Horn: nearby people wave, jump or shake a fist |
+| H | Quick horn with a headlight flash; nearby people wave, jump or shake a fist |
 | F | Get out of the car (Free Drive, car nearly stopped) and back in when you stand next to it. On foot: W/S walk, A/D turn, Shift runs |
 | C | Camera: chase, far chase, first person, bumper, top down |
 | R | Reset onto the road · + / − camera distance · Esc pause |

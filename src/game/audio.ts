@@ -218,8 +218,8 @@ export class GameAudio {
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 0.28, 'triangle', i * 0.12)); break;
       case 'lose': [392, 311, 233].forEach((f, i) => this.tone(f, 0.4, 0.25, 'sawtooth', i * 0.18)); break;
       case 'horn':
-        this.tone(415, 0.5, 0.17, 'sawtooth');
-        this.tone(523, 0.5, 0.14, 'sawtooth');
+        this.tone(415, 0.16, 0.17, 'sawtooth');
+        this.tone(523, 0.16, 0.14, 'sawtooth');
         break;
       case 'pop':
         this.burst(3200, 260, 0.08, 0.28 + Math.min(1, strength) * 0.1);
