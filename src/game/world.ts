@@ -75,11 +75,27 @@ export function nearestLane(x: number, z: number, yaw: number): { x: number; z: 
   return { x: clamp(x, -lim, lim), z: lz + dir * LANE, yaw: (dir * Math.PI) / 2 };
 }
 
+/** A door you can open: a shop door (walk in) or a roll-up garage door (drive in). */
+export interface DoorSpec {
+  id: number;
+  kind: 'shop' | 'garage';
+  /** Centre of the doorway on the wall. */
+  x: number; z: number;
+  /** Unit vector pointing out of the building. */
+  nx: number; nz: number;
+  w: number; h: number;
+  /** Blocks the doorway while the door is closed. */
+  box: Box;
+  /** The hollow ground floor behind the door. */
+  room: Box;
+}
+
 export interface World {
   chunks: MeshData[];
   colliders: Colliders;
   buildings: Box[];
   parks: Box[];
+  doors: DoorSpec[];
 }
 
 const C = {
@@ -141,20 +157,130 @@ function signal(b: MeshBuilder, col: Colliders, cx: number, cz: number, axis: 'x
   col.addCircle({ x: px, z: pz, r: 0.35 });
 }
 
-function building(b: MeshBuilder, world: World, box: Box, r: () => number) {
+interface DoorOpt { face: number; kind: 'shop' | 'garage'; bx: number; bz: number; dr: () => number }
+
+/** Ground floor with real walls, a doorway, a floor, ceiling lights and some props. */
+function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: DoorOpt) {
+  const { x0, z0, x1, z1 } = box, T = 0.5, TOP = 4.4;
+  const col = world.colliders, dr = o.dr;
+  const shop = o.kind === 'shop';
+  const gw = shop ? 2.4 : 6, gh = shop ? 3.2 : 3.5;
+  const skin: Vec3 = [wall[0] * 0.8, wall[1] * 0.8, wall[2] * 0.8];
+  const wy = (CURB + TOP) / 2, wh = TOP - CURB;
+  const seg = (ax0: number, az0: number, ax1: number, az1: number) => {
+    if (ax1 - ax0 < 0.01 || az1 - az0 < 0.01) return;
+    b.box((ax0 + ax1) / 2, wy, (az0 + az1) / 2, ax1 - ax0, wh, az1 - az0, skin);
+    col.addBox({ x0: ax0, z0: az0, x1: ax1, z1: az1, h: TOP });
+  };
+  const alongX = o.face < 2;
+  const normals = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  const [nx, nz] = normals[o.face];
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const w = x1 - x0, d = z1 - z0;
+  // Doorway centre: halfway between the lamps and trees on the pavement so nothing is in the way.
+  const lo = (alongX ? x0 : z0) + gw / 2 + 1.5, hi = (alongX ? x1 : z1) - gw / 2 - 1.5;
+  const start = alongX ? o.bx : o.bz, mid = alongX ? cx : cz;
+  let uc = mid, bd = Infinity;
+  for (let j = -6; j <= 6; j++) {
+    const m = start + 16 + 6.25 + 12.5 * j;
+    if (m >= lo && m <= hi && Math.abs(m - mid) < bd) { bd = Math.abs(m - mid); uc = m; }
+  }
+  // Face slab ranges (perpendicular range p0..p1; along range for the faces without the door).
+  const face = [
+    { p0: z0, p1: z0 + T }, { p0: z1 - T, p1: z1 }, { p0: x0, p1: x0 + T }, { p0: x1 - T, p1: x1 },
+  ];
+  for (let f = 0; f < 4; f++) {
+    const { p0, p1 } = face[f];
+    const ax = f < 2;
+    const a0 = ax ? x0 : z0 + T, a1 = ax ? x1 : z1 - T;
+    if (f === o.face) {
+      const g0 = uc - gw / 2, g1 = uc + gw / 2;
+      if (ax) { seg(a0, p0, g0, p1); seg(g1, p0, a1, p1); } else { seg(p0, a0, p1, g0); seg(p0, g1, p1, a1); }
+    } else if (ax) seg(a0, p0, a1, p1); else seg(p0, a0, p1, a1);
+  }
+  // Wall above the doorway, window glass on the other faces, and a sign over the door.
+  const dp = face[o.face], pl = (dp.p0 + dp.p1) / 2;
+  const glass = hex('#162236');
+  if (alongX) b.box(uc, (gh + TOP) / 2, pl, gw, TOP - gh, T, skin); else b.box(pl, (gh + TOP) / 2, uc, T, TOP - gh, gw, skin);
+  const neon = shop ? C.neon[Math.floor(dr() * C.neon.length)] : hex('#ffb020');
+  const out = (face[o.face].p0 + face[o.face].p1) / 2 + (nx + nz) * (T / 2 + 0.07);
+  if (alongX) b.box(uc, (gh + TOP) / 2 + 0.05, out, gw + 0.6, 0.4, 0.14, neon, MAT.GLOW);
+  else b.box(out, (gh + TOP) / 2 + 0.05, uc, 0.14, 0.4, gw + 0.6, neon, MAT.GLOW);
+  for (let f = 0; f < 4; f++) {
+    if (f === o.face) continue;
+    if (f < 2) b.box(cx, 1.9, f ? z1 + 0.04 : z0 - 0.04, w * 0.7, 1.5, 0.1, glass, MAT.GLASS);
+    else b.box(f === 2 ? x0 - 0.04 : x1 + 0.04, 1.9, cz, 0.1, 1.5, d * 0.7, glass, MAT.GLASS);
+  }
+  // Interior, in (u, v) terms: u along the wall from the room centre, v inward from the doorway wall.
+  const Wu = (alongX ? w : d) - 2 * T, Dv = (alongX ? d : w) - 2 * T;
+  const uc0 = alongX ? cx : cz;
+  const inner = pl - (nx + nz) * (T / 2); // wall's inner face
+  const inward = -(nx + nz);
+  const rectU = (uA: number, uB: number, vA: number, vB: number) => {
+    const a = uc0 + uA, c = uc0 + uB, p = inner + inward * vA, q = inner + inward * vB;
+    const lo2 = Math.min(p, q), hi2 = Math.max(p, q);
+    return alongX ? { x0: a, x1: c, z0: lo2, z1: hi2 } : { x0: lo2, x1: hi2, z0: a, z1: c };
+  };
+  const off = uc - uc0;
+  const prop = (uA: number, uB: number, vA: number, vB: number, h: number, color: Vec3, mat: number = MAT.MATTE, aisle = true) => {
+    if (aisle && uB > off - gw / 2 - 1 && uA < off + gw / 2 + 1 && vA < Dv - 3) return;
+    const q = rectU(uA, uB, vA, vB);
+    b.box((q.x0 + q.x1) / 2, CURB + h / 2, (q.z0 + q.z1) / 2, q.x1 - q.x0, h, q.z1 - q.z0, color, mat);
+    col.addBox({ ...q, h });
+  };
+  const fl = rectU(-Wu / 2, Wu / 2, 0, Dv);
+  b.floor(fl.x0, fl.z0, fl.x1, fl.z1, CURB + 0.015, shop ? hex('#bdb6aa') : hex('#6f6e70'));
+  for (let u = -Wu / 2 + 5; u < Wu / 2 - 2; u += 9) for (let v = 5; v < Dv - 2; v += 9) {
+    const q = rectU(u - 0.9, u + 0.9, v - 0.9, v + 0.9);
+    b.box((q.x0 + q.x1) / 2, TOP - 0.06, (q.z0 + q.z1) / 2, 1.8, 0.08, 1.8, hex('#fff2d0'), MAT.GLOW);
+  }
+  if (shop) {
+    prop(-5, 5, Dv * 0.6, Dv * 0.6 + 1.2, 1.1, hex('#5b4332'), MAT.MATTE, false);
+    prop(-Wu / 2 + 2, Wu / 2 - 2, Dv - 0.9, Dv, 2.2, hex('#3d4252'));
+    for (const sgn of [-1, 1]) for (const fu of [0.3, 0.55]) prop(sgn * Wu * fu - 0.5, sgn * Wu * fu + 0.5, 3, 9, 2.0, hex('#4a5266'));
+  } else {
+    const yl = hex('#e9b634');
+    for (const sgn of [-1, 1]) {
+      const q = rectU(sgn * 3 - 0.07, sgn * 3 + 0.07, 1, Dv - 4);
+      b.floor(q.x0, q.z0, q.x1, q.z1, CURB + 0.03, yl);
+    }
+    prop(Wu * 0.2, Wu * 0.2 + 5, Dv - 1.1, Dv, 1.0, hex('#6a4a2c'), MAT.MATTE, false);
+    prop(Wu * 0.2 + 1, Wu * 0.2 + 2, Dv - 0.8, Dv - 0.3, 1.25, C.red, MAT.MATTE, false);
+    for (const sgn of [-1, 1]) {
+      const q = rectU(sgn * (Wu / 2 - 1.2) - 0.45, sgn * (Wu / 2 - 1.2) + 0.45, Dv - 1.65, Dv - 0.75);
+      const dx = (q.x0 + q.x1) / 2, dz = (q.z0 + q.z1) / 2;
+      b.cylinder(dx, CURB, dz, 0.45, 0.45, 0.95, 8, sgn > 0 ? hex('#2d5f9a') : hex('#b5472d'), MAT.MATTE);
+      col.addCircle({ x: dx, z: dz, r: 0.5 });
+    }
+  }
+  const gx = alongX ? uc : pl, gz = alongX ? pl : uc;
+  const gap = alongX ? { x0: uc - gw / 2, z0: dp.p0, x1: uc + gw / 2, z1: dp.p1, h: TOP } : { x0: dp.p0, z0: uc - gw / 2, x1: dp.p1, z1: uc + gw / 2, h: TOP };
+  col.addBox(gap);
+  world.doors.push({
+    id: world.doors.length, kind: o.kind, x: gx, z: gz, nx, nz, w: gw, h: gh, box: gap,
+    room: { x0: x0 + T, z0: z0 + T, x1: x1 - T, z1: z1 - T, h: TOP },
+  });
+}
+
+function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?: DoorOpt) {
   const { x0, z0, x1, z1, h } = box;
   const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const wall = C.walls[Math.floor(r() * C.walls.length)];
   const trim: Vec3 = [wall[0] * 0.55, wall[1] * 0.55, wall[2] * 0.55];
-  b.box(cx, CURB + 2.2, cz, w, 4.4, d, trim);
-  // Shop front glass and neon sign band.
-  b.box(cx, 1.7, cz, w + 0.12, 2.4, d * 0.78, hex('#162236'), MAT.GLASS);
-  b.box(cx, 1.7, cz, w * 0.78, 2.4, d + 0.12, hex('#162236'), MAT.GLASS);
+  if (!door) {
+    b.box(cx, CURB + 2.2, cz, w, 4.4, d, trim);
+    // Shop front glass and neon sign band.
+    b.box(cx, 1.7, cz, w + 0.12, 2.4, d * 0.78, hex('#162236'), MAT.GLASS);
+    b.box(cx, 1.7, cz, w * 0.78, 2.4, d + 0.12, hex('#162236'), MAT.GLASS);
+  } else hollowGround(b, world, box, wall, door);
   if (r() > 0.35) {
     const neon = C.neon[Math.floor(r() * C.neon.length)];
     const side = Math.floor(r() * 4);
-    if (side < 2) b.box(cx, 3.6, side ? z1 + 0.1 : z0 - 0.1, w * (0.3 + r() * 0.4), 0.55, 0.16, neon, MAT.GLOW);
-    else b.box(side === 2 ? x1 + 0.1 : x0 - 0.1, 3.6, cz, 0.16, 0.55, d * (0.3 + r() * 0.4), neon, MAT.GLOW);
+    const k = r();
+    if (!door) {
+      if (side < 2) b.box(cx, 3.6, side ? z1 + 0.1 : z0 - 0.1, w * (0.3 + k * 0.4), 0.55, 0.16, neon, MAT.GLOW);
+      else b.box(side === 2 ? x1 + 0.1 : x0 - 0.1, 3.6, cz, 0.16, 0.55, d * (0.3 + k * 0.4), neon, MAT.GLOW);
+    }
   }
   b.box(cx, 4.55, cz, w + 0.5, 0.3, d + 0.5, trim);
   b.box(cx, CURB + (4.5 + h) / 2, cz, w, h - 4.5, d, wall, MAT.WINDOWS, C.roof);
@@ -167,13 +293,15 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number) {
   } else {
     for (let i = 0; i < 3; i++) b.box(cx + (r() - 0.5) * w * 0.6, h + 1.1, cz + (r() - 0.5) * d * 0.6, 1 + r() * 2, 1.2, 1 + r() * 2, trim);
   }
-  world.colliders.addBox(box);
+  if (!door) world.colliders.addBox(box);
   world.buildings.push(box);
 }
 
 export function buildWorld(seed = 2024): World {
   const r = rng(seed);
-  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [] };
+  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [] };
+  // Separate random stream for doors so the look of the city stays the same.
+  const dr = rng(seed + 991);
   const col = world.colliders;
 
   // Roads and markings, split into tiles so off-screen parts can be skipped.
@@ -255,7 +383,14 @@ export function buildWorld(seed = 2024): World {
         for (let a = 0; a < split; a++) for (let c = 0; c < split; c++) {
           const m = 1.2 + r() * 2.5;
           const h = (split === 1 ? 20 : 11) + r() * 20 + downtown * downtown * 55 * r();
-          building(b, world, { x0: ix0 + a * w + m, z0: iz0 + c * d + m, x1: ix0 + (a + 1) * w - m, z1: iz0 + (c + 1) * d - m, h }, r);
+          // Some buildings on the street side get a door: shops you walk into, garages you drive into.
+          const roll = dr(), pick = dr();
+          let door: DoorOpt | undefined;
+          if (roll < 0.4) {
+            const outer = split === 1 ? [0, 1, 2, 3] : [a === 0 ? 2 : 3, c === 0 ? 0 : 1];
+            door = { face: outer[Math.floor(pick * outer.length)], kind: roll < 0.15 ? 'garage' : 'shop', bx: x0, bz: z0, dr };
+          }
+          building(b, world, { x0: ix0 + a * w + m, z0: iz0 + c * d + m, x1: ix0 + (a + 1) * w - m, z1: iz0 + (c + 1) * d - m, h }, r, door);
         }
       }
       world.chunks.push(b.build());

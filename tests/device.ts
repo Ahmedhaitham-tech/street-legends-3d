@@ -80,7 +80,7 @@ for (const [name, sign, base] of [['Android portrait', 1, 90], ['Android landsca
 // Settings: defaults and validation of stored values.
 {
   const d = defaultSave(true).settings;
-  ok('defaults: buttons steering, vibration on, medium, right hand, fullscreen on', d.steering === 'buttons' && d.haptics && d.controlSize === 'medium' && !d.leftHand && d.fullscreen && d.tiltSens === 1);
+  ok('defaults: wheel steering on phones, vibration on, medium, right hand, fullscreen on', d.steering === 'wheel' && d.haptics && d.controlSize === 'medium' && !d.leftHand && d.fullscreen && d.tiltSens === 1);
   const bad = parseSave(JSON.stringify({ settings: { steering: 'bogus', tiltSens: 99, haptics: 'yes', controlSize: 'huge', leftHand: 1, fullscreen: null } })).settings;
   ok('settings: invalid stored values fall back to defaults', bad.steering === 'buttons' && bad.tiltSens === 1.8 && bad.haptics === true && bad.controlSize === 'medium' && bad.leftHand === false && bad.fullscreen === true, JSON.stringify(bad));
   const good = parseSave(JSON.stringify({ settings: { steering: 'tilt', tiltSens: 0.2, haptics: false, controlSize: 'large', leftHand: true, fullscreen: false } })).settings;

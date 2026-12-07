@@ -3,8 +3,9 @@ import { Renderer, DrawItem, GpuMesh } from '../engine/renderer';
 import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
 import { hex } from '../engine/mesh';
 import { buildWorld, nearestLane, World } from './world';
+import { Doors, Door } from './doors';
 import {
-  CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, arrowMesh, podiumMesh, cockpitMesh,
+  CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, shopDoorMesh, garageDoorMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
 } from './cars';
 import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, REACH } from './onfoot';
@@ -92,6 +93,12 @@ export class Game {
   fx = new Effects();
   private fxM = Array.from({ length: 150 }, () => mat4());
   private lastThrottle = 0;
+  /** Shop doors and garage doors. */
+  doors!: Doors;
+  private shopDoor!: GpuMesh;
+  private garageDoor!: GpuMesh;
+  private doorM = Array.from({ length: 10 }, () => mat4());
+  private doorHintAt = new Map<number, number>();
   /** The wanted level and the police cars chasing you. */
   police = new Police();
   private copMesh: GpuMesh;
@@ -135,6 +142,9 @@ export class Game {
     this.renderer.setQuality(save.settings.quality);
     this.world = buildWorld();
     this.statics = this.world.chunks.map((c) => this.renderer.upload(c));
+    this.doors = new Doors(this.world.doors);
+    this.shopDoor = this.renderer.upload(shopDoorMesh());
+    this.garageDoor = this.renderer.upload(garageDoorMesh());
     this.podium = this.renderer.upload(podiumMesh());
     this.bodies = CARS.map((c) => this.renderer.upload(carBody(c.id)));
     this.cabins = CARS.map((c) => this.renderer.upload(cockpitMesh(c.id)));
@@ -258,6 +268,7 @@ export class Game {
     this.tilt.calibrate();
     this.acc = 0;
     this.fx.reset();
+    this.doors.reset();
     this.police.reset();
     this.police.enabled = this.save.settings.police || mission.mode === 'getaway';
     if (mission.wanted) this.police.setHeat(mission.wanted);
@@ -323,9 +334,28 @@ export class Game {
     }
   }
 
-  /** F: get out of the car, or back in when you are standing next to it. */
+  /** The door F would work right now, if any. On foot: any door close by, unless the car is closer. In the car: a closed garage door ahead. */
+  useDoor(): Door | null {
+    if (this.scene !== 'play') return null;
+    if (this.onFoot) {
+      const d = this.doors.nearest(this.onFoot.x, this.onFoot.z, false);
+      if (!d) return null;
+      return nearCar(this.onFoot, this.car) && distToCar(this.onFoot, this.car) < Math.hypot(d.x - this.onFoot.x, d.z - this.onFoot.z) ? null : d;
+    }
+    const d = this.doors.nearest(this.car.x, this.car.z, true);
+    return d && !d.want ? d : null;
+  }
+
+  /** F: open or close a door, get out of the car, or get back in when you are standing next to it. */
   useCar() {
     if (this.scene !== 'play' || this.paused || this.ended || this.countdown > 0) return;
+    const door = this.useDoor();
+    if (door) {
+      const now = this.doors.toggle(door);
+      this.audio.play(door.kind === 'garage' ? 'thud' : 'click');
+      this.toast(now ? (door.kind === 'garage' ? 'Garage door opening' : 'Door opened') : 'Door closed');
+      return;
+    }
     if (this.onFoot) {
       if (!nearCar(this.onFoot, this.car)) return this.toast(`Too far from your car (${Math.round(distToCar(this.onFoot, this.car))} m). Walk to it and press F.`);
       this.onFoot = null;
@@ -434,6 +464,14 @@ export class Game {
     }
     if (steps > 14) this.acc = 0;
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
+    this.doors.update(dt);
+    {
+      const d = this.useDoor();
+      if (d && this.time - (this.doorHintAt.get(d.id) ?? -99) > 25) {
+        this.doorHintAt.set(d.id, this.time);
+        this.toast(d.kind === 'garage' ? 'Press F to open the garage door' : 'Press F to open the door');
+      }
+    }
     if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);
     {
       let nearest = Infinity;
@@ -695,6 +733,23 @@ export class Game {
       fp.x = w.x; fp.z = w.z; fp.yaw = w.yaw; fp.phase = w.phase; fp.pace = walkPace(w);
       this.personItems(items, fp, this.footM);
       glow.push({ mesh: this.beacon, model: compose(this.m[12], car.x, 0.05, car.z, 0, 0, 0, 0.6, 0.6, 0.6), tint: [0.1, 0.85, 1], alpha: 0.28 + Math.sin(t * 4) * 0.08 });
+    }
+    {
+      const fx = this.focus.x, fz = this.focus.z;
+      let k = 0;
+      for (const d of this.doors.list) {
+        if (k >= this.doorM.length) break;
+        if (Math.abs(d.x - fx) > 120 || Math.abs(d.z - fz) > 120) continue;
+        const tx = -d.nz, tz = d.nx; // along the wall
+        if (d.kind === 'shop') {
+          const a = d.open * 1.75;
+          const dx = tx * Math.cos(a) + d.nx * Math.sin(a), dz = tz * Math.cos(a) + d.nz * Math.sin(a);
+          items.push({ mesh: this.shopDoor, model: compose(this.doorM[k++], d.x - tx * d.w / 2, 0.18, d.z - tz * d.w / 2, Math.atan2(-dz, dx), 0, 0, d.w, d.h, 1) });
+        } else if (d.open < 0.97) {
+          const sy = Math.max(0.04, d.h * (1 - d.open));
+          items.push({ mesh: this.garageDoor, model: compose(this.doorM[k++], d.x, 0.18 + d.h, d.z, Math.atan2(-tz, tx), 0, 0, d.w, sy, 1) });
+        }
+      }
     }
     if (this.flashT > 0 && (this.flashT > 0.27 || (this.flashT < 0.2 && this.flashT > 0.07))) {
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);

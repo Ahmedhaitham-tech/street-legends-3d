@@ -46,3 +46,7 @@ Browser tests use Playwright (`tests/functional.cjs`, `tests/mobile.cjs`, `tests
 ## Notes
 - Three.js, react-three-fiber and drei were not available when this was built, so the game uses its own small WebGL2 renderer in `src/engine`. The interface is React.
 - `src/engine` renderer and meshes · `src/game` world, cars, physics, traffic, pedestrians, missions, camera, input, audio, storage, controller · `src/ui` React screens, HUD and touch controls · `brand` logo files.
+
+## Doors, shops and garages
+
+About a third of the buildings on the street side have a real doorway. **Shops** have a swinging door you walk through; **garages** have a roll-up door you can drive into. Press **F** near a door to open or close it (on a phone the OUT/IN button turns into DOOR). Inside there is a lit room with a floor, counter and shelves (shops) or bay lines, a workbench and drums (garages). Logic test: `tests/doors.ts`; browser test: `tests/doors-browser.cjs`.

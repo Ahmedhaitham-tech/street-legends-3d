@@ -23,11 +23,11 @@ const STEP = 1 / 120;
     const ctl: Controls = { throttle: 1, brake: 0, steer: (r() - 0.5) * 2, handbrake: r() < 0.2, nitro: r() < 0.5 };
     for (let i = 0; i < 480; i++) {
       stepCar(c, spec, ctl, world.colliders, STEP);
-      for (const b of world.buildings) if (c.x > b.x0 + 0.2 && c.x < b.x1 - 0.2 && c.z > b.z0 + 0.2 && c.z < b.z1 - 0.2) { inside++; break; }
+      for (const b of world.buildings) if (!world.doors.some((d) => d.room.x0 > b.x0 && d.room.x1 < b.x1 && d.room.z0 > b.z0 && d.room.z1 < b.z1) && c.x > b.x0 + 0.2 && c.x < b.x1 - 0.2 && c.z > b.z0 + 0.2 && c.z < b.z1 - 0.2) { inside++; break; }
       if (Math.abs(c.x) > BOUND + 1.5 || Math.abs(c.z) > BOUND + 1.5) { outside++; break; }
     }
   }
-  ok(`${trials} random crashes: car never ends up inside a building`, inside === 0, `inside=${inside}`);
+  ok(`${trials} random crashes: car never ends up inside a solid building`, inside === 0, `inside=${inside}`);
   ok(`${trials} random crashes: car never leaves the city walls`, outside === 0, `outside=${outside}`);
 }
 

@@ -204,6 +204,26 @@ export function beamMesh(): MeshData {
   return b.build();
 }
 
+/** Shop door panel: hinge at the origin, 1 wide along +X and 1 tall (scale it to the doorway). */
+export function shopDoorMesh(): MeshData {
+  const b = new MeshBuilder();
+  b.box(0.5, 0.5, 0, 1, 1, 0.07, [0.14, 0.15, 0.19], MAT.METAL);
+  b.box(0.5, 0.56, 0, 0.84, 0.82, 0.09, hex('#7fb3d6'), MAT.GLASS);
+  b.box(0.9, 0.48, 0.07, 0.03, 0.22, 0.05, [0.85, 0.86, 0.9], MAT.METAL);
+  return b.build();
+}
+
+/** Roll-up garage door: 1 wide centred on X, hanging down from the origin (y from 0 to -1). */
+export function garageDoorMesh(): MeshData {
+  const b = new MeshBuilder();
+  const N = 8;
+  for (let i = 0; i < N; i++) {
+    const c: Vec3 = i === N - 1 ? hex('#e9b634') : i % 2 ? [0.55, 0.57, 0.62] : [0.64, 0.66, 0.7];
+    b.box(0, -(i + 0.5) / N, 0, 1, 0.9 / N, 0.1, c, MAT.METAL);
+  }
+  return b.build();
+}
+
 /** Arrow pointing along +Z. */
 export function arrowMesh(): MeshData {
   const b = new MeshBuilder();

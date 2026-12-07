@@ -112,6 +112,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
   const [full, setFull] = useState(isFullscreen());
   const [foot, setFoot] = useState(game.onFoot !== null);
   const [free, setFree] = useState(game.mission.mode === 'free');
+  const [door, setDoor] = useState(false);
   const needle = useRef<HTMLDivElement>(null);
   const tilt = s.steering === 'tilt';
   const wheel = s.steering === 'wheel';
@@ -123,7 +124,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
     return () => { removeEventListener('resize', f); removeEventListener('orientationchange', f); };
   }, []);
   useEffect(() => {
-    const id = setInterval(() => { setManual(game.car.manual); setFoot(game.onFoot !== null); setFree(game.mission.mode === 'free'); }, 250);
+    const id = setInterval(() => { setManual(game.car.manual); setFoot(game.onFoot !== null); setFree(game.mission.mode === 'free'); setDoor(game.useDoor() !== null); }, 250);
     const onFs = () => setFull(isFullscreen());
     document.addEventListener('fullscreenchange', onFs);
     return () => { clearInterval(id); document.removeEventListener('fullscreenchange', onFs); };
@@ -145,7 +146,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
       <div className="topbtns">
         <Tap className="pausebtn" label="Pause" onTap={onPause}>II</Tap>
         <Tap className="cambtn" label="Change camera" onTap={() => game.input.onCommand('camera')}>CAM</Tap>
-        {free && <Tap className="usebtn" label={foot ? 'Get back in the car' : 'Get out of the car'} onTap={() => game.input.onCommand('use')}>{foot ? 'IN' : 'OUT'}</Tap>}
+        {(free || door) && <Tap className="usebtn" label={door ? 'Open or close the door' : foot ? 'Get back in the car' : 'Get out of the car'} onTap={() => game.input.onCommand('use')}>{door ? 'DOOR' : foot ? 'IN' : 'OUT'}</Tap>}
         <Tap className="hornbtn" label="Horn" onTap={() => game.input.onCommand('horn')}>HORN</Tap>
         {fullscreenSupported() && (
           <Tap className="fsbtn" label={full ? 'Exit fullscreen' : 'Fullscreen'} onTap={() => (full ? void exitFullscreen() : void enterFullscreen())}>{full ? '✕' : '⛶'}</Tap>
