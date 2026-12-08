@@ -174,6 +174,7 @@ export function Settings({ back, bump }: { back: () => void; bump: () => void })
       <Seg label="Gearbox" value={s.transmission} options={[['auto', 'Automatic'], ['manual', 'Manual']]} onChange={(v) => set({ transmission: v })} />
       <Slider label="Camera distance" value={s.camDistance} min={5} max={14} step={1} onChange={(v) => set({ camDistance: v })} show={s.camDistance + ' m'} />
       <Seg label="Traffic" value={s.traffic} options={[['off', 'Off'], ['light', 'Light'], ['normal', 'Normal']]} onChange={(v) => set({ traffic: v })} />
+      <Seg label="Mirrors" value={s.mirrors} options={[['off', 'Off'], ['cockpit', 'Cockpit'], ['all', 'All views']]} onChange={(v) => set({ mirrors: v })} />
       <Seg label="Police" value={s.police ? 'on' : 'off'} options={[['on', 'On'], ['off', 'Off']]} onChange={(v) => set({ police: v === 'on' })} />
       <Seg label="People" value={s.people} options={[['off', 'Off'], ['few', 'Few'], ['many', 'Many']]} onChange={(v) => set({ people: v })} />
       <h3>Graphics</h3>

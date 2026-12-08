@@ -14,6 +14,8 @@ export interface Settings {
   people: 'off' | 'few' | 'many';
   /** Police chase you after crashes in Free Drive (always on in Getaway). */
   police: boolean;
+  /** Rear-view and side mirrors: off, in the cockpit and hood views only, or in every view. */
+  mirrors: 'off' | 'cockpit' | 'all';
   /** Phone and tablet */
   steering: 'buttons' | 'wheel' | 'tilt';
   tiltSens: number;
@@ -36,7 +38,7 @@ export function defaultSave(mobile = false): Save {
   return {
     garage: { car: CARS[0].id, color: PAINTS[0] },
     settings: { volume: 0.7, engine: 0.7, muted: false, transmission: 'auto', quality: mobile ? 'low' : 'medium', camDistance: 8, traffic: 'normal', people: mobile ? 'few' : 'many', police: true,
-      steering: mobile ? 'wheel' : 'buttons', tiltSens: 1, haptics: true, controlSize: 'medium', leftHand: false, fullscreen: true },
+      steering: mobile ? 'wheel' : 'buttons', tiltSens: 1, haptics: true, controlSize: 'medium', leftHand: false, fullscreen: true, mirrors: 'cockpit' },
     records: {},
     lastMission: 'free',
   };
@@ -59,6 +61,7 @@ export function parseSave(text: string | null, mobile = false): Save {
     if (['off', 'light', 'normal'].includes(t.traffic)) d.settings.traffic = t.traffic;
     if (['off', 'few', 'many'].includes(t.people)) d.settings.people = t.people;
     if (typeof t.police === 'boolean') d.settings.police = t.police;
+    if (['off', 'cockpit', 'all'].includes(t.mirrors)) d.settings.mirrors = t.mirrors;
     if (['buttons', 'wheel', 'tilt'].includes(t.steering)) d.settings.steering = t.steering;
     if (Number.isFinite(t.tiltSens)) d.settings.tiltSens = clamp(t.tiltSens, 0.5, 1.8);
     if (typeof t.haptics === 'boolean') d.settings.haptics = t.haptics;

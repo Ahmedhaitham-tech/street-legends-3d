@@ -4,6 +4,7 @@ import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
 import { hex } from '../engine/mesh';
 import { buildWorld, nearestLane, World } from './world';
 import { Doors, Door } from './doors';
+import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
 import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, shopDoorMesh, garageDoorMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
@@ -32,6 +33,8 @@ export interface Hud {
   onFoot: boolean;
   /** Police: stars (0-3), whether a police car can see you, and how close you are to being busted (0-1). */
   wanted: number; spotted: boolean; bust: number;
+  /** Mirrors being drawn: 0 none, 1 rear-view only, 3 all. */
+  mirrors: number;
 }
 
 export interface Result {
@@ -60,7 +63,7 @@ export class Game {
   readonly cam = new ChaseCamera();
   readonly hud: Hud = {
     kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
-    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0,
+    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, mirrors: 0,
   };
   hooks: Hooks = { pauseToggle() {}, result() {} };
   scene: Scene = 'attract';
@@ -322,6 +325,11 @@ export class Game {
     } else if (c === 'zoomIn' || c === 'zoomOut') {
       const s = this.save.settings;
       s.camDistance = clamp(s.camDistance + (c === 'zoomIn' ? -1 : 1), 5, 14);
+      this.persist();
+    } else if (c === 'mirrors') {
+      const s = this.save.settings, order = ['off', 'cockpit', 'all'] as const;
+      s.mirrors = order[(order.indexOf(s.mirrors) + 1) % 3];
+      this.toast(s.mirrors === 'off' ? 'Mirrors off' : s.mirrors === 'cockpit' ? 'Mirrors: cockpit view' : 'Mirrors: all views');
       this.persist();
     } else if (c === 'horn') {
       if (this.time - this.lastHorn < 0.16) return;
@@ -718,6 +726,7 @@ export class Game {
       sy = shiftY;
     }
     this.carItems(items, car, inside);
+    const own = items.length;
     const tm = this.trafficM;
     this.traffic.cars.forEach((tc, k) => {
       if (Math.hypot(tc.x - car.x, tc.z - car.z) > 320) return;
@@ -802,6 +811,19 @@ export class Game {
       eye, target, fov, near, shiftX: sx, shiftY: sy, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t),
       brake: car.braking ? 1 : 0, statics: this.statics, items, glow,
     });
+    const mc = this.scene === 'play' ? mirrorCount(this.save.settings.mirrors, this.cam.mode, this.save.settings.quality, !!this.onFoot) : 0;
+    this.hud.mirrors = mc;
+    if (mc) {
+      const cv = this.canvas, others = items.slice(own);
+      for (const m of MIRRORS) {
+        if (mc === 1 && m.id !== 'rear') continue;
+        const v = mirrorEye(m.id, car, COCKPIT[this.spec.id].eye, this.spec.track);
+        r.renderMirror({
+          eye: v.eye, target: v.target, fov: v.fov, near: 0.3, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t),
+          brake: 0, statics: this.statics, items: others, glow,
+        }, { x: Math.round(m.fx * cv.width), y: Math.round(m.fy * cv.height), w: Math.round(m.fw * cv.width), h: Math.round(m.fh * cv.height) });
+      }
+    }
   }
 
   dispose() {

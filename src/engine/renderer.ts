@@ -405,6 +405,14 @@ export class Renderer {
     gl.disable(gl.CULL_FACE);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
+    this.scene(f, far);
+    gl.bindVertexArray(null);
+  }
+
+  /** Everything in view: the world, the items, the sky and the glow. Uses the current matrices. */
+  private scene(f: Frame, far: number) {
+    const gl = this.gl;
+    const shadows = this.shadowSize > 0;
     gl.useProgram(this.main);
     gl.uniformMatrix4fv(this.u(this.main, 'uViewProj'), false, this.viewProj);
     gl.uniformMatrix4fv(this.u(this.main, 'uLightVP'), false, this.lightVP);
@@ -459,6 +467,28 @@ export class Renderer {
       gl.disable(gl.BLEND);
     }
     gl.bindVertexArray(null);
+  }
+
+  /** Draw the world again from another eye into a small box of the screen (a mirror). Call after render(); `r` is in canvas pixels from the top left. */
+  renderMirror(f: Frame, r: { x: number; y: number; w: number; h: number }, far = 220) {
+    const gl = this.gl;
+    const y = this.canvas.height - r.y - r.h;
+    perspective(this.proj, f.fov, r.w / r.h, f.near ?? 0.3, 1500);
+    this.proj[0] = -this.proj[0]; // a mirror shows the world left to right
+    lookAt(this.view, f.eye, f.target);
+    multiply(this.viewProj, this.proj, this.view);
+    invert(this.invViewProj, this.viewProj);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(r.x, y, r.w, r.h);
+    gl.viewport(r.x, y, r.w, r.h);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.scene(f, Math.min(far, this.quality === 'low' ? 220 : far));
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
   private draw(m: GpuMesh) {

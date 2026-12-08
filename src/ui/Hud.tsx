@@ -1,3 +1,4 @@
+import { MIRRORS } from '../game/mirrors';
 import { useEffect, useRef } from 'react';
 import type { Game } from '../game/Game';
 import { lineAt, LINES, HALF, ROAD_HW } from '../game/world';
@@ -104,6 +105,10 @@ export function Hud({ game }: { game: Game }) {
       raf = requestAnimationFrame(loop);
       const h = game.hud;
       r.current.root?.classList.toggle('onfoot', h.onFoot);
+      for (const m of MIRRORS) {
+        const el = r.current['m-' + m.id];
+        if (el) el.style.display = h.mirrors === 3 || (h.mirrors === 1 && m.id === 'rear') ? '' : 'none';
+      }
       const wn = r.current.wanted!;
       wn.style.display = h.wanted > 0 ? '' : 'none';
       if (h.wanted > 0) {
@@ -165,6 +170,9 @@ export function Hud({ game }: { game: Game }) {
         </div>
         <div className="nitro"><span>NITRO</span><div><i ref={set('nitro')} /></div></div>
       </div>
+      {MIRRORS.map((m) => (
+        <div key={m.id} className={'mirror ' + m.id} ref={set('m-' + m.id)} style={{ display: 'none', left: m.fx * 100 + '%', top: m.fy * 100 + '%', width: m.fw * 100 + '%', height: m.fh * 100 + '%' }} />
+      ))}
       <div className="toast" ref={set('toast')} />
       <div className="count" ref={set('count')} />
     </div>

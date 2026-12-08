@@ -203,3 +203,10 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 @keyframes blink { 50% { opacity: .35; } }
 @media (max-height: 480px) { .wanted { margin-top: 2px; padding: 1px 8px; font-size: 10px; gap: 6px; } .wanted span { font-size: 14px; } .wanted u { width: 40px; } }
 .wanted.busting u { display: block; }
+
+/* Mirrors: the picture is drawn by the renderer; this is just the frame on top. */
+.mirror { position: absolute; pointer-events: none; box-sizing: border-box; border: 3px solid #14161e; border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 3px 12px rgba(0,0,0,.5), inset 0 0 14px rgba(0,0,0,.45);
+  background: linear-gradient(115deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,0) 38%); z-index: 2; }
+.mirror.rear { border-radius: 14px; }
+.hud.onfoot .mirror { display: none !important; }

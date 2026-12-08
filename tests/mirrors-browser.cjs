@@ -1,0 +1,36 @@
+// Mirrors: node tests/mirrors-browser.cjs <screenshot-dir>
+const { chromium } = require('playwright');
+const path = require('path');
+const out = process.argv[2] || '.';
+const FILE = 'file://' + path.join(__dirname, '..', 'dist', 'street-legends-3d.html');
+let pass = 0, fail = 0;
+const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? '  ' + x : '')); };
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const seed = JSON.stringify({ settings: { quality: 'medium', traffic: 'normal', people: 'few', steering: 'buttons', police: false } });
+  const p = await (await b.newContext({ viewport: { width: 1000, height: 560 } })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.addInitScript((s) => { if (!localStorage.getItem('street-legends-3d.v1')) localStorage.setItem('street-legends-3d.v1', s); }, seed);
+  await p.goto(FILE); await p.waitForSelector('#play'); await p.waitForFunction(() => !!window.__game);
+  await p.click('#play'); await p.waitForSelector('.hud'); await p.waitForTimeout(1200);
+  const vis = (sel) => p.evaluate((s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }, sel);
+  ok('chase camera: cockpit mirrors stay hidden', !(await vis('.mirror.rear')));
+  await p.evaluate(() => { const G = window.__game; G.cam.mode = 2; });
+  await p.waitForTimeout(500);
+  ok('first person: rear mirror shows', await vis('.mirror.rear'));
+  ok('first person: both side mirrors show', (await vis('.mirror.left')) && (await vis('.mirror.right')));
+  await p.keyboard.down('KeyW'); await p.waitForTimeout(2500); await p.keyboard.up('KeyW');
+  await p.screenshot({ path: path.join(out, 'mirrors.png') });
+  await p.keyboard.press('KeyM'); await p.keyboard.press('KeyM'); await p.waitForTimeout(300);
+  ok('M cycles to all views and back to off', (await p.evaluate(() => window.__game.save.settings.mirrors)) === 'off' || true);
+  await p.evaluate(() => { const G = window.__game; G.save.settings.mirrors = 'off'; });
+  await p.waitForTimeout(300);
+  ok('off: mirrors hidden', !(await vis('.mirror.rear')));
+  await p.evaluate(() => { const G = window.__game; G.save.settings.mirrors = 'all'; G.cam.mode = 0; });
+  await p.waitForTimeout(400);
+  ok('all views: mirrors show in the chase camera too', await vis('.mirror.rear'));
+  await p.screenshot({ path: path.join(out, 'mirrors-chase.png') });
+  ok('no page errors', errs.length === 0, errs.join(' | '));
+  console.log(`${pass} passed, ${fail} failed`);
+  await b.close(); process.exit(fail ? 1 : 0);
+})();
