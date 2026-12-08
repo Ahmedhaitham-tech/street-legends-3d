@@ -54,3 +54,7 @@ About a third of the buildings on the street side have a real doorway. **Shops**
 ### Upper floors
 
 Shops and garages are real buildings: every storey up to the 8th (taller towers are solid above that) has a floor, windows, ceiling lights and desks, joined by stairs in the back left corner. Walk up the first flight, step onto the landing, and turn to the next one. A "Floor N" message shows when you arrive. Holes in the floor are railed off, and if you do fall you land on the floor or stairs below. Cars cannot go upstairs. Logic test: `tests/interior.ts` (every building is climbed to the top and back down).
+
+### Upper floors
+
+Shops and garages have up to 8 storeys you can visit. Inside, a stairwell in the back left corner has two lanes of stairs (up one, back down the next) with railings round the holes in the floors. A "Floor N" message shows when you arrive. Logic test: `tests/interior.ts`.
