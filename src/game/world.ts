@@ -1,4 +1,5 @@
 // Procedural city: pure data (meshes + colliders), no DOM or WebGL.
+import { PITCH, SLAB, Interior, Rect, Hole, Stair } from './interior';
 import { rng, Vec3, clamp } from '../engine/math';
 import { MeshBuilder, MeshData, MAT, hex } from '../engine/mesh';
 
@@ -14,13 +15,16 @@ export const BOUND = HALF + ROAD_HW + SIDEWALK;
 
 export const lineAt = (i: number) => -HALF + i * SPACING;
 
-export interface Box { x0: number; z0: number; x1: number; z1: number; h: number }
+/** `y0` (when set) is the height the box starts at; things on upper floors only block people up there. */
+export interface Box { x0: number; z0: number; x1: number; z1: number; h: number; y0?: number }
 export interface Circle { x: number; z: number; r: number }
 
 const CELL = 25;
 export class Colliders {
   boxes: Box[] = [];
   circles: Circle[] = [];
+  /** Floors and stairs inside the buildings you can enter. */
+  interiors: Interior[] = [];
   private grid = new Map<number, { boxes: Box[]; circles: Circle[] }>();
 
   private cell(ix: number, iz: number) {
@@ -96,6 +100,7 @@ export interface World {
   buildings: Box[];
   parks: Box[];
   doors: DoorSpec[];
+  interiors: Interior[];
 }
 
 const C = {
@@ -159,13 +164,18 @@ function signal(b: MeshBuilder, col: Colliders, cx: number, cz: number, axis: 'x
 
 interface DoorOpt { face: number; kind: 'shop' | 'garage'; bx: number; bz: number; dr: () => number }
 
-/** Ground floor with real walls, a doorway, a floor, ceiling lights and some props. */
-function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: DoorOpt) {
-  const { x0, z0, x1, z1 } = box, T = 0.5, TOP = 4.4;
+/** Ground floor with real walls, a doorway, and, above it, floors joined by stairs. Returns the height where the solid part of the tower starts. */
+function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: DoorOpt): number {
+  const { x0, z0, x1, z1, h } = box, T = 0.5;
+  const Y = (k: number) => CURB + k * PITCH;
+  const TOP = Y(1) - SLAB;
+  const storeys = Math.max(2, Math.min(8, Math.floor((h - CURB - 1) / PITCH)));
   const col = world.colliders, dr = o.dr;
   const shop = o.kind === 'shop';
   const gw = shop ? 2.4 : 6, gh = shop ? 3.2 : 3.5;
   const skin: Vec3 = [wall[0] * 0.8, wall[1] * 0.8, wall[2] * 0.8];
+  const inner: Vec3 = [0.8, 0.78, 0.74];
+  const concrete: Vec3 = [0.62, 0.61, 0.6];
   const wy = (CURB + TOP) / 2, wh = TOP - CURB;
   const seg = (ax0: number, az0: number, ax1: number, az1: number) => {
     if (ax1 - ax0 < 0.01 || az1 - az0 < 0.01) return;
@@ -185,7 +195,6 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
     const m = start + 16 + 6.25 + 12.5 * j;
     if (m >= lo && m <= hi && Math.abs(m - mid) < bd) { bd = Math.abs(m - mid); uc = m; }
   }
-  // Face slab ranges (perpendicular range p0..p1; along range for the faces without the door).
   const face = [
     { p0: z0, p1: z0 + T }, { p0: z1 - T, p1: z1 }, { p0: x0, p1: x0 + T }, { p0: x1 - T, p1: x1 },
   ];
@@ -198,12 +207,11 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
       if (ax) { seg(a0, p0, g0, p1); seg(g1, p0, a1, p1); } else { seg(p0, a0, p1, g0); seg(p0, g1, p1, a1); }
     } else if (ax) seg(a0, p0, a1, p1); else seg(p0, a0, p1, a1);
   }
-  // Wall above the doorway, window glass on the other faces, and a sign over the door.
   const dp = face[o.face], pl = (dp.p0 + dp.p1) / 2;
   const glass = hex('#162236');
   if (alongX) b.box(uc, (gh + TOP) / 2, pl, gw, TOP - gh, T, skin); else b.box(pl, (gh + TOP) / 2, uc, T, TOP - gh, gw, skin);
   const neon = shop ? C.neon[Math.floor(dr() * C.neon.length)] : hex('#ffb020');
-  const out = (face[o.face].p0 + face[o.face].p1) / 2 + (nx + nz) * (T / 2 + 0.07);
+  const out = pl + (nx + nz) * (T / 2 + 0.07);
   if (alongX) b.box(uc, (gh + TOP) / 2 + 0.05, out, gw + 0.6, 0.4, 0.14, neon, MAT.GLOW);
   else b.box(out, (gh + TOP) / 2 + 0.05, uc, 0.14, 0.4, gw + 0.6, neon, MAT.GLOW);
   for (let f = 0; f < 4; f++) {
@@ -211,32 +219,91 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
     if (f < 2) b.box(cx, 1.9, f ? z1 + 0.04 : z0 - 0.04, w * 0.7, 1.5, 0.1, glass, MAT.GLASS);
     else b.box(f === 2 ? x0 - 0.04 : x1 + 0.04, 1.9, cz, 0.1, 1.5, d * 0.7, glass, MAT.GLASS);
   }
+  // Upper storeys: outer walls with windows.
+  for (let k = 1; k < storeys; k++) {
+    const ya = Y(k) - SLAB, yb = k === storeys - 1 ? Y(storeys) : Y(k + 1) - SLAB, ym = (ya + yb) / 2, hh = yb - ya;
+    const wl = [
+      { x0, z0, x1, z1: z0 + T }, { x0, z0: z1 - T, x1, z1 }, { x0, z0: z0 + T, x1: x0 + T, z1: z1 - T }, { x0: x1 - T, z0: z0 + T, x1, z1: z1 - T },
+    ];
+    for (const r of wl) {
+      b.box((r.x0 + r.x1) / 2, ym, (r.z0 + r.z1) / 2, r.x1 - r.x0, hh, r.z1 - r.z0, wall, MAT.WINDOWS, C.roof);
+      col.addBox({ ...r, y0: Y(k), h: Y(k) + PITCH });
+    }
+  }
   // Interior, in (u, v) terms: u along the wall from the room centre, v inward from the doorway wall.
   const Wu = (alongX ? w : d) - 2 * T, Dv = (alongX ? d : w) - 2 * T;
   const uc0 = alongX ? cx : cz;
-  const inner = pl - (nx + nz) * (T / 2); // wall's inner face
+  const innerFace = pl - (nx + nz) * (T / 2);
   const inward = -(nx + nz);
-  const rectU = (uA: number, uB: number, vA: number, vB: number) => {
-    const a = uc0 + uA, c = uc0 + uB, p = inner + inward * vA, q = inner + inward * vB;
+  const vw = (v: number) => innerFace + inward * v;
+  const rectU = (uA: number, uB: number, vA: number, vB: number): Rect => {
+    const a = uc0 + uA, c = uc0 + uB, p = vw(vA), q = vw(vB);
     const lo2 = Math.min(p, q), hi2 = Math.max(p, q);
     return alongX ? { x0: a, x1: c, z0: lo2, z1: hi2 } : { x0: lo2, x1: hi2, z0: a, z1: c };
   };
   const off = uc - uc0;
-  const prop = (uA: number, uB: number, vA: number, vB: number, h: number, color: Vec3, mat: number = MAT.MATTE, aisle = true) => {
+  const room: Rect = { x0: x0 + T, z0: z0 + T, x1: x1 - T, z1: z1 - T };
+
+  // Stairs: two lanes side by side, up in one and back down the other, in the back left corner.
+  const LW = 2.6, uS = -Wu / 2 + 1, vHi = Dv - 3.8, vLo = vHi - 7.2, NS = 24, rise = PITCH / NS, tread = (vHi - vLo) / NS;
+  const holes: Hole[] = [], stairs: Stair[] = [];
+  const box3 = (r: Rect, y0: number, y1: number, color: Vec3, solid = true) => {
+    b.box((r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2, r.x1 - r.x0, y1 - y0, r.z1 - r.z0, color, MAT.MATTE);
+    if (solid) col.addBox({ ...r, y0, h: y1 });
+  };
+  for (let k = 0; k < storeys - 1; k++) {
+    const even = k % 2 === 0;
+    const ua = uS + (even ? 0 : LW), ub = ua + LW;
+    const lane = rectU(ua, ub, vLo, vHi);
+    const bottomV = even ? vLo : vHi, topV = even ? vHi : vLo;
+    stairs.push({ ...lane, axis: alongX ? 'z' : 'x', a0: vw(bottomV), a1: vw(topV), yBottom: Y(k), yTop: Y(k + 1) });
+    holes.push({ ...lane, k: k + 1 });
+    for (let i = 0; i < NS; i++) {
+      const va = even ? vLo + i * tread : vHi - (i + 1) * tread;
+      box3(rectU(ua, ub, va, va + tread), Y(k), Y(k) + (i + 1) * rise, concrete, false);
+    }
+    // Side wall on the outside of this lane (it doubles as the railing round the hole above), and the rail across the lane's lower end.
+    const sideU = even ? uS : uS + 2 * LW;
+    box3(rectU(sideU - 0.075, sideU + 0.075, vLo - 0.075, vHi), Y(k), Y(k + 1) + 1.1, inner);
+    box3(rectU(ua, ub, bottomV - 0.075, bottomV + 0.075), Y(k + 1), Y(k + 1) + 1.1, inner);
+  }
+  box3(rectU(uS + LW - 0.075, uS + LW + 0.075, vLo - 0.075, vHi), Y(0), Y(storeys - 1) + 1.1, inner);
+  world.interiors.push({ room, baseY: CURB, storeys, holes, stairs });
+
+  // Floors (the top one is the roof of the part you can walk in), with ceiling lights underneath.
+  const slabs = (k: number) => {
+    const hole = holes.find((q) => q.k === k);
+    const pieces: Rect[] = [];
+    if (!hole) pieces.push(room);
+    else {
+      pieces.push({ x0: room.x0, z0: room.z0, x1: hole.x0, z1: room.z1 }, { x0: hole.x1, z0: room.z0, x1: room.x1, z1: room.z1 },
+        { x0: hole.x0, z0: room.z0, x1: hole.x1, z1: hole.z0 }, { x0: hole.x0, z0: hole.z1, x1: hole.x1, z1: room.z1 });
+    }
+    for (const r of pieces) if (r.x1 - r.x0 > 0.01 && r.z1 - r.z0 > 0.01) b.box((r.x0 + r.x1) / 2, Y(k) - SLAB / 2, (r.z0 + r.z1) / 2, r.x1 - r.x0, SLAB, r.z1 - r.z0, [0.84, 0.82, 0.78], MAT.MATTE);
+    for (let u = -Wu / 2 + 5; u < Wu / 2 - 2; u += 9) for (let v = 5; v < Dv - 2; v += 9) {
+      const q = rectU(u - 0.9, u + 0.9, v - 0.9, v + 0.9);
+      if (hole && q.x1 > hole.x0 - 1 && q.x0 < hole.x1 + 1 && q.z1 > hole.z0 - 1 && q.z0 < hole.z1 + 1) continue;
+      b.box((q.x0 + q.x1) / 2, Y(k) - SLAB - 0.03, (q.z0 + q.z1) / 2, 1.8, 0.06, 1.8, hex('#fff6dc'), MAT.GLOW);
+    }
+  };
+  for (let k = 1; k <= storeys; k++) slabs(k);
+
+  const prop = (uA: number, uB: number, vA: number, vB: number, hgt: number, color: Vec3, aisle = true, level = 0) => {
     if (aisle && uB > off - gw / 2 - 1 && uA < off + gw / 2 + 1 && vA < Dv - 3) return;
     const q = rectU(uA, uB, vA, vB);
-    b.box((q.x0 + q.x1) / 2, CURB + h / 2, (q.z0 + q.z1) / 2, q.x1 - q.x0, h, q.z1 - q.z0, color, mat);
-    col.addBox({ ...q, h });
+    const yb = Y(level);
+    b.box((q.x0 + q.x1) / 2, yb + hgt / 2, (q.z0 + q.z1) / 2, q.x1 - q.x0, hgt, q.z1 - q.z0, color, MAT.MATTE);
+    col.addBox({ ...q, y0: level ? yb : undefined, h: yb + hgt });
   };
   const fl = rectU(-Wu / 2, Wu / 2, 0, Dv);
   b.floor(fl.x0, fl.z0, fl.x1, fl.z1, CURB + 0.015, shop ? hex('#bdb6aa') : hex('#6f6e70'));
-  for (let u = -Wu / 2 + 5; u < Wu / 2 - 2; u += 9) for (let v = 5; v < Dv - 2; v += 9) {
-    const q = rectU(u - 0.9, u + 0.9, v - 0.9, v + 0.9);
-    b.box((q.x0 + q.x1) / 2, TOP - 0.06, (q.z0 + q.z1) / 2, 1.8, 0.08, 1.8, hex('#fff2d0'), MAT.GLOW);
+  // Desks on the upper floors.
+  for (let k = 1; k < storeys; k++) for (const sv of [0.3, 0.5]) for (const su of [-6, 0, 6]) {
+    prop(su - 0.9, su + 0.9, Dv * sv, Dv * sv + 0.9, 0.75, hex('#6b5440'), false, k);
   }
   if (shop) {
-    prop(-5, 5, Dv * 0.6, Dv * 0.6 + 1.2, 1.1, hex('#5b4332'), MAT.MATTE, false);
-    prop(-Wu / 2 + 2, Wu / 2 - 2, Dv - 0.9, Dv, 2.2, hex('#3d4252'));
+    prop(-5, 5, Dv * 0.6, Dv * 0.6 + 1.2, 1.1, hex('#5b4332'), false);
+    prop(uS + 2 * LW + 1, Wu / 2 - 2, Dv - 0.9, Dv, 2.2, hex('#3d4252'));
     for (const sgn of [-1, 1]) for (const fu of [0.3, 0.55]) prop(sgn * Wu * fu - 0.5, sgn * Wu * fu + 0.5, 3, 9, 2.0, hex('#4a5266'));
   } else {
     const yl = hex('#e9b634');
@@ -244,22 +311,21 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
       const q = rectU(sgn * 3 - 0.07, sgn * 3 + 0.07, 1, Dv - 4);
       b.floor(q.x0, q.z0, q.x1, q.z1, CURB + 0.03, yl);
     }
-    prop(Wu * 0.2, Wu * 0.2 + 5, Dv - 1.1, Dv, 1.0, hex('#6a4a2c'), MAT.MATTE, false);
-    prop(Wu * 0.2 + 1, Wu * 0.2 + 2, Dv - 0.8, Dv - 0.3, 1.25, C.red, MAT.MATTE, false);
-    for (const sgn of [-1, 1]) {
-      const q = rectU(sgn * (Wu / 2 - 1.2) - 0.45, sgn * (Wu / 2 - 1.2) + 0.45, Dv - 1.65, Dv - 0.75);
-      const dx = (q.x0 + q.x1) / 2, dz = (q.z0 + q.z1) / 2;
-      b.cylinder(dx, CURB, dz, 0.45, 0.45, 0.95, 8, sgn > 0 ? hex('#2d5f9a') : hex('#b5472d'), MAT.MATTE);
-      col.addCircle({ x: dx, z: dz, r: 0.5 });
-    }
+    prop(Wu * 0.2, Wu * 0.2 + 5, Dv - 1.1, Dv, 1.0, hex('#6a4a2c'), false);
+    prop(Wu * 0.2 + 1, Wu * 0.2 + 2, Dv - 0.8, Dv - 0.3, 1.25, C.red, false);
+    const q = rectU(Wu / 2 - 1.2 - 0.45, Wu / 2 - 1.2 + 0.45, Dv - 1.65, Dv - 0.75);
+    const dx = (q.x0 + q.x1) / 2, dz = (q.z0 + q.z1) / 2;
+    b.cylinder(dx, CURB, dz, 0.45, 0.45, 0.95, 8, hex('#2d5f9a'), MAT.MATTE);
+    col.addCircle({ x: dx, z: dz, r: 0.5 });
   }
   const gx = alongX ? uc : pl, gz = alongX ? pl : uc;
   const gap = alongX ? { x0: uc - gw / 2, z0: dp.p0, x1: uc + gw / 2, z1: dp.p1, h: TOP } : { x0: dp.p0, z0: uc - gw / 2, x1: dp.p1, z1: uc + gw / 2, h: TOP };
   col.addBox(gap);
   world.doors.push({
     id: world.doors.length, kind: o.kind, x: gx, z: gz, nx, nz, w: gw, h: gh, box: gap,
-    room: { x0: x0 + T, z0: z0 + T, x1: x1 - T, z1: z1 - T, h: TOP },
+    room: { ...room, h: TOP },
   });
+  return Y(storeys);
 }
 
 function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?: DoorOpt) {
@@ -267,12 +333,13 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?
   const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const wall = C.walls[Math.floor(r() * C.walls.length)];
   const trim: Vec3 = [wall[0] * 0.55, wall[1] * 0.55, wall[2] * 0.55];
+  let solidFrom = CURB + 4.5;
   if (!door) {
     b.box(cx, CURB + 2.2, cz, w, 4.4, d, trim);
     // Shop front glass and neon sign band.
     b.box(cx, 1.7, cz, w + 0.12, 2.4, d * 0.78, hex('#162236'), MAT.GLASS);
     b.box(cx, 1.7, cz, w * 0.78, 2.4, d + 0.12, hex('#162236'), MAT.GLASS);
-  } else hollowGround(b, world, box, wall, door);
+  } else solidFrom = hollowGround(b, world, box, wall, door);
   if (r() > 0.35) {
     const neon = C.neon[Math.floor(r() * C.neon.length)];
     const side = Math.floor(r() * 4);
@@ -282,8 +349,9 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?
       else b.box(side === 2 ? x1 + 0.1 : x0 - 0.1, 3.6, cz, 0.16, 0.55, d * (0.3 + k * 0.4), neon, MAT.GLOW);
     }
   }
-  b.box(cx, 4.55, cz, w + 0.5, 0.3, d + 0.5, trim);
-  b.box(cx, CURB + (4.5 + h) / 2, cz, w, h - 4.5, d, wall, MAT.WINDOWS, C.roof);
+  if (!door) b.box(cx, 4.55, cz, w + 0.5, 0.3, d + 0.5, trim);
+  else for (const r of [{ x: cx, z: z0 - 0.125, sx: w + 0.5, sz: 0.25 }, { x: cx, z: z1 + 0.125, sx: w + 0.5, sz: 0.25 }, { x: x0 - 0.125, z: cz, sx: 0.25, sz: d }, { x: x1 + 0.125, z: cz, sx: 0.25, sz: d }]) b.box(r.x, 4.55, r.z, r.sx, 0.3, r.sz, trim);
+  b.box(cx, (solidFrom + h) / 2, cz, w, h - solidFrom, d, wall, MAT.WINDOWS, C.roof);
   b.box(cx, h + 0.45, cz, w + 0.3, 0.5, d + 0.3, trim, MAT.MATTE, C.roof);
   if (h > 38 && r() > 0.4) {
     const th = 5 + r() * 12;
@@ -299,7 +367,8 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?
 
 export function buildWorld(seed = 2024): World {
   const r = rng(seed);
-  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [] };
+  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [] };
+  world.interiors = world.colliders.interiors;
   // Separate random stream for doors so the look of the city stays the same.
   const dr = rng(seed + 991);
   const col = world.colliders;

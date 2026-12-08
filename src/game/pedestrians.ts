@@ -340,7 +340,7 @@ export class Pedestrians {
       }
     }
     for (const b of near.boxes) {
-      if (b.h < 0.5) continue;
+      if (b.h < 0.5 || (b.y0 ?? 0) > 1) continue;
       const x0 = b.x0 - RADIUS, x1 = b.x1 + RADIUS, z0 = b.z0 - RADIUS, z1 = b.z1 + RADIUS;
       if (p.x <= x0 || p.x >= x1 || p.z <= z0 || p.z >= z1) continue;
       const left = p.x - x0, right = x1 - p.x, back = p.z - z0, front = z1 - p.z;

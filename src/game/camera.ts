@@ -9,7 +9,7 @@ export function clearFraction(boxes: Box[], a: Vec3, b: Vec3, pad = 0.5): number
   let best = 1;
   for (const box of boxes) {
     let t0 = 0, t1 = 1;
-    const lo = [box.x0 - pad, -1, box.z0 - pad], hi = [box.x1 + pad, box.h + pad, box.z1 + pad];
+    const lo = [box.x0 - pad, (box.y0 ?? -1) - pad, box.z0 - pad], hi = [box.x1 + pad, box.h + pad, box.z1 + pad];
     for (let i = 0; i < 3 && t0 <= t1; i++) {
       const d = b[i] - a[i];
       if (Math.abs(d) < 1e-8) {

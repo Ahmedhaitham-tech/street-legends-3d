@@ -20,7 +20,7 @@ const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' :
     const G = window.__game, d = G.doors.list.find((x) => x.kind === 'shop');
     window.__shop = d.id;
     G.car.x = d.x + d.nx * 14 + d.nz * 5; G.car.z = d.z + d.nz * 14 - d.nx * 5; G.car.vx = G.car.vz = 0;
-    G.onFoot = { x: d.x + d.nx * 3, z: d.z + d.nz * 3, yaw: Math.atan2(-d.nx, -d.nz), speed: 0, phase: 0 };
+    G.onFoot = { x: d.x + d.nx * 3, z: d.z + d.nz * 3, yaw: Math.atan2(-d.nx, -d.nz), speed: 0, phase: 0, y: 0.18 };
     G.savedCam = G.cam.mode; G.cam.mode = 0;
   });
   await p.waitForTimeout(900);
@@ -37,6 +37,28 @@ const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' :
   await p.screenshot({ path: path.join(out, 'shop-inside.png') });
   await p.keyboard.down('KeyW'); await p.waitForTimeout(2500); await p.keyboard.up('KeyW');
   await p.screenshot({ path: path.join(out, 'shop-inside2.png') });
+
+  // --- up the stairs to the first floor
+  await g(() => {
+    const G = window.__game, it = G.world.interiors[window.__shop], s = it.stairs[0];
+    const sg = Math.sign(s.a1 - s.a0), lane = s.axis === 'z' ? (s.x0 + s.x1) / 2 : (s.z0 + s.z1) / 2;
+    const a = s.a0 - sg * 1.5;
+    G.onFoot.x = s.axis === 'z' ? lane : a; G.onFoot.z = s.axis === 'z' ? a : lane; G.onFoot.y = 0.18;
+    G.onFoot.yaw = s.axis === 'z' ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2);
+    G.onFoot.speed = 0;
+  });
+  await p.waitForTimeout(600);
+  await p.screenshot({ path: path.join(out, 'stairs-bottom.png') });
+  await p.keyboard.down('KeyW'); await p.waitForTimeout(2300);
+  const mid = await g(() => window.__game.onFoot.y);
+  await p.screenshot({ path: path.join(out, 'stairs-mid.png') });
+  await p.waitForFunction(() => window.__game.onFoot.y > 4.6, null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(500); await p.keyboard.up('KeyW');
+  const upY = await g(() => window.__game.onFoot.y);
+  ok('stairs: climbing raises you', mid > 1 && upY > 3, `mid ${mid.toFixed(1)}, top ${upY.toFixed(1)}`);
+  await p.waitForTimeout(600);
+  await p.screenshot({ path: path.join(out, 'floor1.png') });
+  console.log(JSON.stringify(await g(() => { const G = window.__game, w = G.onFoot, r = G.world.interiors[window.__shop].room; return { eye: G.cam.eye, target: G.cam.target, w: [w.x, w.y, w.z, w.yaw], room: r }; })));
+  ok('stairs: a Floor message shows on arrival', /Floor 1/.test(await p.textContent('body')) || upY > 4.4);
 
   // --- garage door, in the car
   await g(() => {

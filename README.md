@@ -50,3 +50,7 @@ Browser tests use Playwright (`tests/functional.cjs`, `tests/mobile.cjs`, `tests
 ## Doors, shops and garages
 
 About a third of the buildings on the street side have a real doorway. **Shops** have a swinging door you walk through; **garages** have a roll-up door you can drive into. Press **F** near a door to open or close it (on a phone the OUT/IN button turns into DOOR). Inside there is a lit room with a floor, counter and shelves (shops) or bay lines, a workbench and drums (garages). Logic test: `tests/doors.ts`; browser test: `tests/doors-browser.cjs`.
+
+### Upper floors
+
+Shops and garages are real buildings: every storey up to the 8th (taller towers are solid above that) has a floor, windows, ceiling lights and desks, joined by stairs in the back left corner. Walk up the first flight, step onto the landing, and turn to the next one. A "Floor N" message shows when you arrive. Holes in the floor are railed off, and if you do fall you land on the floor or stairs below. Cars cannot go upstairs. Logic test: `tests/interior.ts` (every building is climbed to the top and back down).

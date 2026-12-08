@@ -1,6 +1,7 @@
 // Walking around after getting out of the car. Pure logic (no DOM or GL) so it can be tested.
 import { clamp, damp } from '../engine/math';
 import { Colliders, BOUND, groundHeight } from './world';
+import { supportAt, stairBlocked } from './interior';
 import { CarState, Controls, CAR_OFFSETS, CAR_RADIUS } from './physics';
 
 export const WALK_SPEED = 2.3;
@@ -12,9 +13,10 @@ export const REACH = 4.2;
 /** The car must be slower than this (m/s) to get out. */
 export const EXIT_MAX_SPEED = 4;
 
-export interface Walker { x: number; z: number; yaw: number; speed: number; phase: number }
+/** `y` is the height of your feet: it changes on stairs and upper floors. */
+export interface Walker { x: number; z: number; yaw: number; speed: number; phase: number; y: number }
 
-export const createWalker = (x: number, z: number, yaw: number): Walker => ({ x, z, yaw, speed: 0, phase: 0 });
+export const createWalker = (x: number, z: number, yaw: number): Walker => ({ x, z, yaw, speed: 0, phase: 0, y: groundHeight(x, z) });
 
 /** Where you stand when you step out: beside the driver's door (the car's left side). */
 export function exitSpot(car: CarState) {
@@ -32,7 +34,7 @@ function pushOut(w: Walker, world: Colliders, car: CarState) {
   const near = world.near(w.x, w.z, 2);
   for (let it = 0; it < 2; it++) {
     for (const b of near.boxes) {
-      if (b.h < 0.6) continue;
+      if (b.h < Math.max(0.6, w.y + 0.3) || (b.y0 ?? 0) > w.y + 1.4) continue;
       const cx = clamp(w.x, b.x0, b.x1), cz = clamp(w.z, b.z0, b.z1);
       let dx = w.x - cx, dz = w.z - cz;
       const d = Math.hypot(dx, dz);
@@ -64,12 +66,18 @@ export function stepWalker(w: Walker, c: Controls, world: Colliders, car: CarSta
   const want = (c.throttle - c.brake * 0.6) * (c.nitro ? RUN_SPEED : WALK_SPEED);
   w.speed += (want - w.speed) * damp(10, dt);
   if (Math.abs(w.speed) < 0.02 && want === 0) w.speed = 0;
+  const px = w.x, pz = w.z;
   w.x += Math.sin(w.yaw) * w.speed * dt;
   w.z += Math.cos(w.yaw) * w.speed * dt;
   w.phase += Math.abs(w.speed) * dt * 2.4;
   w.x = clamp(w.x, -BOUND, BOUND);
   w.z = clamp(w.z, -BOUND, BOUND);
   pushOut(w, world, car);
+  // The sides of a flight of stairs are solid: you can only get on at the bottom.
+  if (stairBlocked(world.interiors, w.x, w.z, w.y)) { w.x = px; w.z = pz; w.speed = 0; }
+  // Follow the floor or stairs under you: up and down at a walking pace, falling a little faster.
+  const target = supportAt(world.interiors, w.x, w.z, w.y, groundHeight(w.x, w.z));
+  w.y = target > w.y ? Math.min(target, w.y + 9 * dt) : Math.max(target, w.y - 16 * dt);
 }
 
 /** Walk-cycle strength for the pedestrian skeleton (0 standing, about 0.55 walking, 1.4 running). */
@@ -77,3 +85,5 @@ export const pace = (w: Walker) => clamp(Math.abs(w.speed) / 4.2, 0, 1.4);
 
 /** Ground height under the walker (sidewalks are raised). */
 export const walkerGround = (w: Walker) => groundHeight(w.x, w.z);
+/** Which floor you are on (0 is the ground floor). */
+export const walkerFloor = (w: Walker) => Math.max(0, Math.round((w.y - 0.18) / 4.5));

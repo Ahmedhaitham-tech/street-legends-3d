@@ -168,6 +168,7 @@ export function collideStatic(c: CarState, world: Colliders) {
   if (!near.boxes.length && !near.circles.length) return;
   for (const off of CAR_OFFSETS) {
     for (const b of near.boxes) {
+      if ((b.y0 ?? 0) > 1) continue; // upstairs walls and furniture
       const px = c.x + Math.sin(c.yaw) * off, pz = c.z + Math.cos(c.yaw) * off;
       const qx = clamp(px, b.x0, b.x1), qz = clamp(pz, b.z0, b.z1);
       let dx = px - qx, dz = pz - qz;

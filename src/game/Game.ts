@@ -8,7 +8,7 @@ import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, shopDoorMesh, garageDoorMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
 } from './cars';
-import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, REACH } from './onfoot';
+import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, walkerFloor, REACH } from './onfoot';
 import { Police, CRIME, BUST_TIME } from './police';
 import { Effects, puffMesh, backfireMesh, puffAlpha, puffSize, POP_LIFE } from './effects';
 import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
@@ -97,6 +97,7 @@ export class Game {
   doors!: Doors;
   private shopDoor!: GpuMesh;
   private garageDoor!: GpuMesh;
+  private lastFloor = 0;
   private doorM = Array.from({ length: 10 }, () => mat4());
   private doorHintAt = new Map<number, number>();
   /** The wanted level and the police cars chasing you. */
@@ -465,6 +466,13 @@ export class Game {
     if (steps > 14) this.acc = 0;
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
     this.doors.update(dt);
+    if (this.onFoot) {
+      const fl = walkerFloor(this.onFoot);
+      if (fl !== this.lastFloor && Math.abs(this.onFoot.y - (0.18 + fl * 4.5)) < 0.3) {
+        if (fl > 0 || this.lastFloor > 0) this.toast(fl > 0 ? `Floor ${fl}` : 'Ground floor');
+        this.lastFloor = fl;
+      }
+    } else this.lastFloor = 0;
     {
       const d = this.useDoor();
       if (d && this.time - (this.doorHintAt.get(d.id) ?? -99) > 25) {
@@ -490,7 +498,7 @@ export class Game {
     }
     if (this.onFoot) {
       const f = this.footCam, w = this.onFoot;
-      f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.y = walkerGround(w);
+      f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.y = w.y;
       this.cam.update(f, Math.min(this.save.settings.camDistance, 5.5), this.world.colliders, dt, this.time, SEATS(spec.id));
     } else this.cam.update(car, this.save.settings.camDistance, this.world.colliders, dt, this.time, SEATS(spec.id));
     this.audio.setInterior(!this.onFoot && this.cam.mode === 2);
@@ -658,12 +666,12 @@ export class Game {
     }
   }
 
-  private personItems(items: DrawItem[], p: Ped, M: Mat4[]) {
+  private personItems(items: DrawItem[], p: Ped, M: Mat4[], lift = 0) {
     const L = this.pedLocal, z = this.pedPose;
     pedPose(p, this.time, z);
     const v = VARIANTS[p.variant];
     const shirt = SHIRTS[p.shirt], pants = PANTS[p.pants];
-    compose(M[0], z.x, z.y, z.z, z.yaw, z.pitch, z.roll);
+    compose(M[0], z.x, z.y + lift, z.z, z.yaw, z.pitch, z.roll);
     items.push({ mesh: this.pedTorso[p.variant], model: M[0], tint: shirt });
     compose(L, 0.255, 0.55, 0, 0, z.armL, z.armLz);
     items.push({ mesh: this.pedArm[v.skin], model: multiply(M[1], M[0], L), tint: shirt });
@@ -731,7 +739,7 @@ export class Game {
     if (this.onFoot) {
       const w = this.onFoot, fp = this.footPed;
       fp.x = w.x; fp.z = w.z; fp.yaw = w.yaw; fp.phase = w.phase; fp.pace = walkPace(w);
-      this.personItems(items, fp, this.footM);
+      this.personItems(items, fp, this.footM, w.y - walkerGround(w));
       glow.push({ mesh: this.beacon, model: compose(this.m[12], car.x, 0.05, car.z, 0, 0, 0, 0.6, 0.6, 0.6), tint: [0.1, 0.85, 1], alpha: 0.28 + Math.sin(t * 4) * 0.08 });
     }
     {
