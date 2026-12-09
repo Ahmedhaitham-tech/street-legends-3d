@@ -4,11 +4,13 @@ import { loadSave } from '../game/storage';
 import { MISSIONS } from '../game/missions';
 import { GameCtx } from './common';
 import { Hud } from './Hud';
+import { Phone } from './Phone';
+import { PhoneIcon } from './Icons';
 import { Touch, isTouchDevice } from './Touch';
 import { WakeLock, enterFullscreen } from '../game/device';
 import { MainMenu, SelectMode, Garage, Settings, Pause, ResultScreen } from './Screens';
 
-type Screen = 'main' | 'select' | 'garage' | 'settings' | 'playing' | 'paused' | 'result';
+type Screen = 'main' | 'select' | 'garage' | 'settings' | 'playing' | 'paused' | 'phone' | 'result';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -49,9 +51,13 @@ export function App() {
     }
     const pauseToggle = () => {
       if (screenRef.current === 'playing') { g.setPaused(true); setScreen('paused'); }
-      else if (screenRef.current === 'paused') { g.setPaused(false); setScreen('playing'); }
+      else if (screenRef.current === 'paused' || screenRef.current === 'phone') { g.setPaused(false); setScreen('playing'); }
     };
-    g.hooks = { pauseToggle, result: (r) => { setResult(r); setScreen('result'); } };
+    const phoneToggle = () => {
+      if (screenRef.current === 'playing') { g.setPaused(true); setScreen('phone'); }
+      else if (screenRef.current === 'phone') { g.setPaused(false); setScreen('playing'); }
+    };
+    g.hooks = { pauseToggle, phoneToggle, result: (r) => { setResult(r); setScreen('result'); } };
     const unlock = () => g.audio.unlock();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
@@ -115,7 +121,7 @@ export function App() {
   const leaveGarage = () => go('main');
   const idx = result ? MISSIONS.findIndex((m) => m.id === result.mission.id) : -1;
   const nextId = idx >= 0 && idx < MISSIONS.length - 1 ? MISSIONS[idx + 1].id : null;
-  const driving = screen === 'playing' || screen === 'paused';
+  const driving = screen === 'playing' || screen === 'paused' || screen === 'phone';
 
   return (
     <div className={'app screen-' + screen}>
@@ -130,6 +136,10 @@ export function App() {
           {driving && (
             <button className="pause-corner" aria-label="Pause" onClick={() => game.hooks.pauseToggle()}>II</button>
           )}
+          {driving && (
+            <button className="phone-corner" aria-label="Phone (P)" onClick={() => game.hooks.phoneToggle()}><PhoneIcon /></button>
+          )}
+          {screen === 'phone' && <Phone game={game} close={() => game.hooks.phoneToggle()} />}
           {touch && portrait && !hintOff && (screen === 'main' || screen === 'playing') && (
             <div className="rotate-hint" role="note">Turn your phone sideways for the best view <button aria-label="Close tip" onClick={() => setHintOff(true)}>×</button></div>
           )}

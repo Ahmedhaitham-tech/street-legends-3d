@@ -112,7 +112,7 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 .pause-corner { position: absolute; top: 14px; right: 14px; width: 42px; height: 42px; border: 1px solid var(--line); background: rgba(8, 10, 18, .6); font-weight: 900; letter-spacing: -2px; z-index: 5; }
 .pause-corner:hover { border-color: var(--accent2); }
 
-.rotate-hint { position: absolute; z-index: 6; left: 50%; top: 10px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(8, 10, 18, .88); border: 1px solid var(--line); padding: 8px 8px 8px 14px; font-size: 12.5px; text-align: center; display: flex; gap: 8px; align-items: center; } .rotate-hint button { flex: 0 0 32px; width: 32px; height: 32px; font-size: 18px; line-height: 1; border: 1px solid var(--line); background: transparent; }
+.rotate-hint { position: absolute; z-index: 6; left: 50%; top: 64px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(8, 10, 18, .88); border: 1px solid var(--line); padding: 8px 8px 8px 14px; font-size: 12.5px; text-align: center; display: flex; gap: 8px; align-items: center; } .rotate-hint button { flex: 0 0 32px; width: 32px; height: 32px; font-size: 18px; line-height: 1; border: 1px solid var(--line); background: transparent; }
 
 /* ---------- touch controls ---------- */
 .touch { position: absolute; z-index: 3; inset: 0; pointer-events: none; touch-action: none; }
@@ -210,3 +210,54 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
   background: linear-gradient(115deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,0) 38%); z-index: 2; }
 .mirror.rear { border-radius: 14px; }
 .hud.onfoot .mirror { display: none !important; }
+
+/* Phone button, job request banner and the phone itself */
+.phone-corner { position: absolute; top: 14px; right: 64px; width: 42px; height: 42px; border: 1px solid var(--line); background: rgba(8, 10, 18, .6); color: #fff; z-index: 5; display: grid; place-items: center; }
+.phone-corner:hover { border-color: var(--accent2); }
+.phonebtn svg { width: 20px; height: 20px; }
+.offer { position: absolute; left: 16px; bottom: 212px; min-width: 270px; max-width: 92vw; padding: 10px 14px 12px; background: rgba(8, 10, 18, .82); border: 1px solid #3dff73; border-radius: 12px; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: auto; z-index: 4; font-weight: 800; letter-spacing: .08em; font-size: 14px; }
+.offer .obtns { display: flex; gap: 10px; }
+.offer button { padding: 8px 16px; border-radius: 8px; border: 0; background: #2fd35f; color: #04210f; font-weight: 900; letter-spacing: .08em; cursor: pointer; }
+.offer button.no { background: #2a2f40; color: #fff; }
+.offer kbd { font: inherit; opacity: .6; margin-left: 4px; }
+.offer i { display: block; width: 100%; height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
+.offer s { display: block; height: 100%; background: #3dff73; }
+.hud.onfoot .offer { bottom: 212px; }
+.phone-wrap { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(0, 0, 0, .55); }
+.phone { position: relative; width: 300px; height: min(580px, 84vh); border-radius: 34px; background: #0c0f18; border: 8px solid #1d2230; box-shadow: 0 20px 60px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.08); display: flex; flex-direction: column; overflow: hidden; color: #fff; text-shadow: none; }
+.phone .notch { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 90px; height: 18px; background: #1d2230; border-radius: 0 0 14px 14px; }
+.phone .status { display: flex; justify-content: space-between; padding: 22px 20px 6px; font-size: 12px; font-weight: 800; letter-spacing: .06em; color: #aeb6cc; }
+.phone .home { flex: 1; padding: 18px 16px; display: flex; flex-direction: column; gap: 16px; }
+.phone .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.phone .grid button { background: none; border: 0; color: #dfe5f5; font-size: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+.phone .ic { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; color: #fff; }
+.phone .ic.taxi { background: linear-gradient(145deg, #f5b800, #c98a00); }
+.phone .ic.box { background: linear-gradient(145deg, #ff7a2b, #cc4a10); }
+.phone .ic.wallet { background: linear-gradient(145deg, #2fd35f, #118a37); }
+.phone .peek { margin-top: auto; padding: 10px 12px; background: #1a2030; border-radius: 12px; font-size: 13px; font-weight: 700; color: #3dff73; text-align: center; }
+.phone .app-body { flex: 1; padding: 8px 16px 12px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.phone .app-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.phone .app-head b { font-size: 18px; flex: 1; text-align: center; }
+.phone .back { background: none; border: 0; color: #fff; font-size: 30px; line-height: 1; cursor: pointer; width: 34px; }
+.phone .switch { border: 0; border-radius: 999px; padding: 6px 12px; font-size: 11px; font-weight: 900; letter-spacing: .08em; background: #2a2f40; color: #9aa3bd; cursor: pointer; }
+.phone .switch.on { background: #2fd35f; color: #04210f; }
+.phone .switch:disabled { opacity: .45; cursor: default; }
+.phone .card { background: #151a28; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.phone .card small { color: #8d97b5; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.phone .card b { font-size: 26px; }
+.phone .card p { margin: 0; font-size: 13px; color: #cfd6ea; }
+.phone .card.offer { border: 1px solid #3dff73; position: static; transform: none; min-width: 0; max-width: none; align-items: stretch; letter-spacing: normal; font-size: inherit; padding: 14px; background: #151a28; }
+.phone .card.active { border: 1px solid #ffcc33; }
+.phone .row { display: flex; gap: 8px; margin-top: 8px; }
+.phone .row button, .phone .danger { flex: 1; padding: 10px; border: 0; border-radius: 10px; background: #2a2f40; color: #fff; font-weight: 800; cursor: pointer; }
+.phone .row button.ok { background: #2fd35f; color: #04210f; }
+.phone .danger { margin-top: 8px; background: #7a2230; }
+.phone .note { margin: 6px 0; color: #9aa3bd; font-size: 13px; line-height: 1.4; }
+.phone .tip { margin-top: auto; color: #6f7a97; font-size: 11.5px; line-height: 1.45; }
+.phone .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.phone .stats div { background: #151a28; border-radius: 12px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.phone .stats b { font-size: 20px; } .phone .stats small { color: #8d97b5; font-size: 10px; }
+.phone .homebar { align-self: center; width: 110px; height: 5px; border: 0; border-radius: 3px; background: #4a5270; margin: 6px 0 9px; cursor: pointer; }
+.phone-close { background: rgba(8, 10, 18, .7); color: #fff; border: 1px solid var(--line); padding: 7px 16px; border-radius: 8px; cursor: pointer; }
+@media (pointer: coarse) { .offer { left: 50%; bottom: auto; top: 78px; transform: translateX(-50%); } .phone-corner { display: none; } .phone { height: min(330px, 88vh); } }
+@media (pointer: coarse) and (orientation: portrait) { .phone { height: min(560px, 80vh); } .offer { top: 120px; } }

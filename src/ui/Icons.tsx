@@ -40,3 +40,25 @@ export const WheelSvg = () => (
     <path d="M60 4v13" stroke="#ff6a2b" strokeWidth="8" strokeLinecap="round" />
   </svg>
 );
+
+/** Phone, and the icons of the apps on it. */
+export const PhoneIcon = () => (
+  <svg viewBox="0 0 48 48" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable={false}>
+    <rect x="13" y="4" width="22" height="40" rx="5" /><path d="M21 38h6" />
+  </svg>
+);
+export const TaxiIcon = () => (
+  <svg viewBox="0 0 48 48" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable={false}>
+    <path d="M7 31l3-10c.6-2 2-3 4-3h20c2 0 3.4 1 4 3l3 10v6H7z" /><path d="M20 12h8l1 6H19z" fill="currentColor" fillOpacity=".25" /><circle cx="15" cy="37" r="3.5" fill="currentColor" /><circle cx="33" cy="37" r="3.5" fill="currentColor" />
+  </svg>
+);
+export const BoxIcon = () => (
+  <svg viewBox="0 0 48 48" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable={false}>
+    <path d="M6 15l18-9 18 9v18L24 42 6 33z" /><path d="M6 15l18 9 18-9M24 24v18" />
+  </svg>
+);
+export const WalletIcon = () => (
+  <svg viewBox="0 0 48 48" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable={false}>
+    <rect x="5" y="12" width="38" height="28" rx="5" /><path d="M5 20h38" /><circle cx="34" cy="30" r="2.6" fill="currentColor" />
+  </svg>
+);

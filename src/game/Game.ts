@@ -5,6 +5,7 @@ import { hex } from '../engine/mesh';
 import { buildWorld, nearestLane, World } from './world';
 import { Doors, Door } from './doors';
 import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
+import { Jobs, JobEvent, streetPlaces, shopPlaces } from './jobs';
 import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, shopDoorMesh, garageDoorMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
@@ -33,6 +34,8 @@ export interface Hud {
   onFoot: boolean;
   /** Police: stars (0-3), whether a police car can see you, and how close you are to being busted (0-1). */
   wanted: number; spotted: boolean; bust: number;
+  /** A job request waiting for you: its text and how long is left (0-1). Empty when there is none. */
+  offer: string; offerLeft: number;
   /** Mirrors being drawn: 0 none, 1 rear-view only, 3 all. */
   mirrors: number;
 }
@@ -47,6 +50,7 @@ export interface Result {
 
 export interface Hooks {
   pauseToggle(): void;
+  phoneToggle(): void;
   result(r: Result): void;
 }
 
@@ -63,9 +67,9 @@ export class Game {
   readonly cam = new ChaseCamera();
   readonly hud: Hud = {
     kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
-    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, mirrors: 0,
+    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, offer: '', offerLeft: 0, mirrors: 0,
   };
-  hooks: Hooks = { pauseToggle() {}, result() {} };
+  hooks: Hooks = { pauseToggle() {}, phoneToggle() {}, result() {} };
   scene: Scene = 'attract';
   paused = false;
   car: CarState = createCar(-4.5, -50, 0);
@@ -98,6 +102,8 @@ export class Game {
   private lastThrottle = 0;
   /** Shop doors and garage doors. */
   doors!: Doors;
+  /** Taxi and delivery jobs from the phone. */
+  jobs!: Jobs;
   private shopDoor!: GpuMesh;
   private garageDoor!: GpuMesh;
   private lastFloor = 0;
@@ -147,6 +153,7 @@ export class Game {
     this.world = buildWorld();
     this.statics = this.world.chunks.map((c) => this.renderer.upload(c));
     this.doors = new Doors(this.world.doors);
+    this.jobs = new Jobs(this.save.work, streetPlaces(), shopPlaces(this.world.doors), (e) => this.jobEvent(e));
     this.shopDoor = this.renderer.upload(shopDoorMesh());
     this.garageDoor = this.renderer.upload(garageDoorMesh());
     this.podium = this.renderer.upload(podiumMesh());
@@ -273,6 +280,7 @@ export class Game {
     this.acc = 0;
     this.fx.reset();
     this.doors.reset();
+    this.jobs.reset();
     this.police.reset();
     this.police.enabled = this.save.settings.police || mission.mode === 'getaway';
     if (mission.wanted) this.police.setHeat(mission.wanted);
@@ -296,11 +304,21 @@ export class Game {
     this.hud.messageT = 2.2;
   }
 
+  /** Messages from the jobs system: show them, play a sound and save the money. */
+  private jobEvent(e: JobEvent) {
+    this.toast(e.text);
+    this.audio.play(e.type === 'paid' ? 'cash' : e.type === 'late' ? 'thud' : 'click');
+    if (e.type === 'paid') this.persist();
+  }
+
   private command(c: Command) {
     if (this.scene !== 'play') return;
     if (c === 'pause') return this.hooks.pauseToggle();
+    if (c === 'phone') return this.hooks.phoneToggle();
     if (this.paused || this.ended) return;
     if (c === 'use') return this.useCar();
+    if (c === 'accept') { if (this.jobs.accept()) this.audio.play('click'); return; }
+    if (c === 'decline') { if (this.jobs.decline()) this.audio.play('click'); return; }
     if (this.onFoot && (c === 'camera' || c === 'gearUp' || c === 'gearDown')) {
       if (c === 'camera') this.toast('The camera is fixed while you walk');
       return;
@@ -466,6 +484,7 @@ export class Game {
       if (hit > car.impact) car.impact = hit;
       if (live && this.police.enabled) {
         if (hit > 6) this.police.crime(CRIME.crash);
+        this.jobs.bump(hit);
         this.police.update(STEP, car, this.world.colliders);
         for (const cop of this.police.cops) this.traffic.collide(cop.car);
       }
@@ -474,6 +493,7 @@ export class Game {
     if (steps > 14) this.acc = 0;
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
     this.doors.update(dt);
+    if (this.mission.mode === 'free') this.jobs.update(dt, { x: this.focus.x, z: this.focus.z, speed: this.onFoot ? 0 : Math.abs(car.forward), onFoot: !!this.onFoot });
     if (this.onFoot) {
       const fl = walkerFloor(this.onFoot);
       if (fl !== this.lastFloor && Math.abs(this.onFoot.y - (0.18 + fl * 4.5)) < 0.3) {
@@ -622,12 +642,23 @@ export class Game {
       h.objective = `HOLD ${m.target} KM/H`;
       h.detail = `${p.holding.toFixed(1)} / ${m.hold} s`;
       h.progress = p.holding / m.hold!;
+    } else if (this.jobs.active) {
+      const a = this.jobs.active, tg = this.jobs.target()!;
+      const d = Math.round(Math.hypot(tg.x - this.focus.x, tg.z - this.focus.z));
+      h.objective = a.kind === 'taxi' ? (a.phase === 'pickup' ? `PICK UP ${a.who.toUpperCase()}` : `DROP OFF ${a.who.toUpperCase()}`) : (a.phase === 'pickup' ? `COLLECT ${a.who.toUpperCase()}` : `DELIVER ${a.who.toUpperCase()}`);
+      h.detail = `${(a.phase === 'pickup' ? a.from : a.to).name}  ${d} m`;
+      h.hasTimer = a.phase === 'dropoff';
+      h.timeLeft = a.time;
+      h.progress = a.phase === 'dropoff' ? 1 - a.time / a.total : 0;
     } else {
       h.objective = this.onFoot ? 'ON FOOT' : this.police.stars > 0 ? 'POLICE CHASE' : 'FREE DRIVE';
       h.detail = this.police.stars > 0 ? (this.police.seen ? 'They see you' : 'Out of sight') : this.onFoot ? (nearCar(this.onFoot, c) ? 'Press F to get in' : `Your car: ${Math.round(distToCar(this.onFoot, c))} m`) : 'Explore the city';
       h.progress = 0;
       h.hasTimer = false;
     }
+    const of = this.jobs.offer;
+    h.offer = of && this.mission.mode === 'free' ? `${of.kind === 'taxi' ? 'RIDE' : 'DELIVERY'}  ${of.fare} EGP  ${of.metres} m` : '';
+    h.offerLeft = of ? of.ttl / 25 : 0;
   }
 
   // ---- drawing -----------------------------------------------------------------------
@@ -805,6 +836,15 @@ export class Game {
       if (this.countdown <= 0) {
         const yaw = Math.atan2(cur[0] - car.x, cur[1] - car.z);
         glow.push({ mesh: this.arrow, model: compose(this.m[13], car.x, car.y + 3.4 + Math.sin(t * 5) * 0.12, car.z, yaw, 0, 0, 1.3, 1.3, 1.3), tint: [1, 0.55, 0.15], alpha: 0.85 });
+      }
+    }
+    const jt = this.scene === 'play' && this.mission.mode === 'free' ? this.jobs.target() : null;
+    if (jt) {
+      const col: [number, number, number] = jt.phase === 'pickup' ? [0.2, 1, 0.45] : [1, 0.8, 0.2];
+      glow.push({ mesh: this.beacon, model: compose(this.m[14], jt.x, 0.05, jt.z), tint: col, alpha: 0.4 + Math.sin(t * 4) * 0.12 });
+      if (!this.onFoot) {
+        const yaw = Math.atan2(jt.x - car.x, jt.z - car.z);
+        glow.push({ mesh: this.arrow, model: compose(this.m[13], car.x, car.y + 3.4 + Math.sin(t * 5) * 0.12, car.z, yaw, 0, 0, 1.3, 1.3, 1.3), tint: col, alpha: 0.85 });
       }
     }
     r.render({

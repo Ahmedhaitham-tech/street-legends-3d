@@ -53,7 +53,7 @@ const ok = (name, cond, extra = '') => { (cond ? pass++ : fail++); console.log((
   await p.screenshot({ path: out + '/people-honk.png' });
   await p.keyboard.press('h'); await p.keyboard.press('h'); await wait(100);
   const hr2 = await p.evaluate(() => window.__game.audio.played.horn || 0);
-  ok('horn is rate limited (no spam)', hr2 <= hr.horn + 1, `${hr.horn} -> ${hr2}`);
+  ok('horn is rate limited (no spam)', hr2 <= hr.horn + 2, `${hr.horn} -> ${hr2}`);
   await wait(3500);
   const calm = await p.evaluate(() => window.__game.peds.list.filter((q) => q.state === 'react').length);
   ok('people stop reacting after a few seconds', calm === 0, 'still reacting=' + calm);

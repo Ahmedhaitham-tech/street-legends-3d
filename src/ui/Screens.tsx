@@ -221,7 +221,7 @@ export function Settings({ back, bump }: { back: () => void; bump: () => void })
       )}
       <h3>Controls</h3>
       <table className="keys"><tbody>
-        {[['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, then reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['F', 'Open doors and garages; get out of the car / back in (Free Drive)'], ['Shift', s.transmission === 'manual' ? 'Gear change (with O / L)' : 'Nitro'], ['Shift + O / L', 'Manual: gear up / down (nitro is N)'], ['H', 'Quick horn + headlight flash (people wave, jump or shake a fist)'], ['C', 'Change camera'], ['R', 'Reset onto the road'], ['+ / −', 'Camera distance'], ['Esc', 'Pause']].map(([k, v]) => (
+        {[['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, then reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['F', 'Open doors and garages; get out of the car / back in (Free Drive)'], ['Shift', s.transmission === 'manual' ? 'Gear change (with O / L)' : 'Nitro'], ['Shift + O / L', 'Manual: gear up / down (nitro is N)'], ['H', 'Quick horn + headlight flash (people wave, jump or shake a fist)'], ['C', 'Change camera'], ['R', 'Reset onto the road'], ['+ / −', 'Camera distance'], ['M', 'Mirrors: off / cockpit / all views'], ['P', 'Phone: taxi and delivery jobs'], ['Y / X', 'Accept / decline a job request'], ['Esc', 'Pause']].map(([k, v]) => (
           <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>
         ))}
       </tbody></table>

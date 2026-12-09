@@ -58,3 +58,17 @@ Shops and garages are real buildings: every storey up to the 8th (taller towers 
 ### Upper floors
 
 Shops and garages have up to 8 storeys you can visit. Inside, a stairwell in the back left corner has two lanes of stairs (up one, back down the next) with railings round the holes in the floors. A "Floor N" message shows when you arrive. Logic test: `tests/interior.ts`.
+
+## Mirrors
+
+A rear-view mirror and two side mirrors draw the road behind you (a second and third view of the same city, flipped like a real mirror). They show in the cockpit and bumper views by default. **M** cycles Off / Cockpit / All views, and Settings has the same choice. On Low quality only the rear-view mirror is drawn to save the GPU.
+
+## Phone and jobs
+
+Press **P** (or tap the phone button) to open the phone. The game waits while it is open. Apps:
+
+- **Taxi**: go online and ride requests pop up (Y accepts, X declines). Drive to the green circle and stop to pick up, then stop in the gold circle to drop off.
+- **Delivery**: collect an order at a shop (you can walk there) and bring it to the address before the time runs out.
+- **Wallet**: your balance, number of jobs and rating.
+
+Paid fares include a time bonus; crashes lower the tip and the rating. Money is saved in the browser. Jobs only run in Free Drive. Logic test: `tests/jobs.ts`; browser test: `tests/jobs-browser.cjs`.

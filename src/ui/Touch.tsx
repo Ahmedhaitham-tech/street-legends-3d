@@ -1,3 +1,4 @@
+import { PhoneIcon } from './Icons';
 import { ReactNode, useState, useEffect, useRef } from 'react';
 import { enterFullscreen, exitFullscreen, fullscreenSupported, isFullscreen } from '../game/device';
 import type { Game } from '../game/Game';
@@ -145,6 +146,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
     <div className={'touch' + (s.leftHand ? ' lefty' : '') + (tilt ? ' tilting' : '') + (wheel ? ' wheeling' : '') + (foot ? ' onfoot' : '')} style={{ ['--ts' as string]: String(+(SIZE_MUL[s.controlSize] * fit).toFixed(3)) }}>
       <div className="topbtns">
         <Tap className="pausebtn" label="Pause" onTap={onPause}>II</Tap>
+        <Tap className="phonebtn" label="Phone" onTap={() => game.input.onCommand('phone')}><PhoneIcon /></Tap>
         <Tap className="cambtn" label="Change camera" onTap={() => game.input.onCommand('camera')}>CAM</Tap>
         {(free || door) && <Tap className="usebtn" label={door ? 'Open or close the door' : foot ? 'Get back in the car' : 'Get out of the car'} onTap={() => game.input.onCommand('use')}>{door ? 'DOOR' : foot ? 'IN' : 'OUT'}</Tap>}
         <Tap className="hornbtn" label="Horn" onTap={() => game.input.onCommand('horn')}>HORN</Tap>

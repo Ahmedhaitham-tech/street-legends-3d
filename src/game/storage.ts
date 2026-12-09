@@ -1,6 +1,7 @@
 import { CARS, PAINTS } from './cars';
 import { MISSIONS } from './missions';
 import { clamp } from '../engine/math';
+import type { Work } from './jobs';
 
 export interface GarageConfig { car: string; color: string }
 export interface Settings {
@@ -30,6 +31,8 @@ export interface Save {
   settings: Settings;
   records: { [id: string]: Record_ };
   lastMission: string;
+  /** Money earned from phone jobs. */
+  work: Work;
 }
 
 const KEY = 'street-legends-3d.v1';
@@ -41,6 +44,7 @@ export function defaultSave(mobile = false): Save {
       steering: mobile ? 'wheel' : 'buttons', tiltSens: 1, haptics: true, controlSize: 'medium', leftHand: false, fullscreen: true, mirrors: 'cockpit' },
     records: {},
     lastMission: 'free',
+    work: { cash: 0, rides: 0, deliveries: 0, stars: 0, rated: 0 },
   };
 }
 
@@ -52,6 +56,8 @@ export function parseSave(text: string | null, mobile = false): Save {
     const s = JSON.parse(text);
     if (CARS.some((c) => c.id === s.garage?.car)) d.garage.car = s.garage.car;
     if (/^#[0-9a-f]{6}$/i.test(s.garage?.color)) d.garage.color = s.garage.color;
+    const wk = s.work ?? {}, num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
+    d.work = { cash: num(wk.cash), rides: num(wk.rides), deliveries: num(wk.deliveries), stars: num(wk.stars), rated: num(wk.rated) };
     const t = s.settings ?? {};
     if (Number.isFinite(t.volume)) d.settings.volume = clamp(t.volume, 0, 1);
     if (Number.isFinite(t.engine)) d.settings.engine = clamp(t.engine, 0, 1);

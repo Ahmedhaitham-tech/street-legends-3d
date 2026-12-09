@@ -58,6 +58,17 @@ function drawMap(game: Game, canvas: HTMLCanvasElement, dpr: number) {
     ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
   }
   const p = game.progress;
+  const jt = p && p.mission.mode === 'free' ? game.jobs.target() : null;
+  if (jt) {
+    let [x, y] = screen(jt.x, jt.z);
+    const d = Math.hypot(x - R, y - R), edge = R - 9;
+    if (d > edge) { x = R + ((x - R) / d) * edge; y = R + ((y - R) / d) * edge; }
+    ctx.fillStyle = jt.phase === 'pickup' ? '#3dff73' : '#ffcc33';
+    ctx.beginPath();
+    ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
   if (p && p.mission.mode === 'race') {
     const route = p.mission.route!;
     for (let i = Math.min(p.index + 1, route.length - 1); i >= p.index; i--) {
@@ -109,6 +120,9 @@ export function Hud({ game }: { game: Game }) {
         const el = r.current['m-' + m.id];
         if (el) el.style.display = h.mirrors === 3 || (h.mirrors === 1 && m.id === 'rear') ? '' : 'none';
       }
+      const ob = r.current.offer!;
+      ob.style.display = h.offer ? '' : 'none';
+      if (h.offer) { text('offertext', h.offer); r.current.offerbar!.style.width = h.offerLeft * 100 + '%'; }
       const wn = r.current.wanted!;
       wn.style.display = h.wanted > 0 ? '' : 'none';
       if (h.wanted > 0) {
@@ -173,6 +187,14 @@ export function Hud({ game }: { game: Game }) {
       {MIRRORS.map((m) => (
         <div key={m.id} className={'mirror ' + m.id} ref={set('m-' + m.id)} style={{ display: 'none', left: m.fx * 100 + '%', top: m.fy * 100 + '%', width: m.fw * 100 + '%', height: m.fh * 100 + '%' }} />
       ))}
+      <div className="offer" ref={set('offer')} style={{ display: 'none' }}>
+        <span ref={set('offertext')} />
+        <div className="obtns">
+          <button onClick={() => game.input.onCommand('accept')}>ACCEPT <kbd>Y</kbd></button>
+          <button className="no" onClick={() => game.input.onCommand('decline')}>NO <kbd>X</kbd></button>
+        </div>
+        <i><s ref={set('offerbar')} /></i>
+      </div>
       <div className="toast" ref={set('toast')} />
       <div className="count" ref={set('count')} />
     </div>
