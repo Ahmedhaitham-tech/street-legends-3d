@@ -33,6 +33,8 @@ export interface Frame {
   statics: GpuMesh[];
   items: DrawItem[];
   glow: DrawItem[];
+  /** See-through parts (car windows), blended normally after everything solid. */
+  glass?: DrawItem[];
 }
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -394,6 +396,10 @@ export class Renderer {
         gl.uniformMatrix4fv(model, false, it.model ?? this.ident);
         this.draw(it.mesh);
       }
+      for (const it of f.glass ?? []) {
+        gl.uniformMatrix4fv(model, false, it.model ?? this.ident);
+        this.draw(it.mesh);
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
 
@@ -452,6 +458,20 @@ export class Renderer {
     gl.bindVertexArray(this.skyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    if (f.glass && f.glass.length) {
+      gl.useProgram(this.main);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (const it of f.glass) {
+        gl.uniformMatrix4fv(model, false, it.model ?? this.ident);
+        gl.uniform3fv(tint, it.tint ?? [1, 1, 1]);
+        gl.uniform1f(alpha, it.alpha ?? 0.5);
+        this.draw(it.mesh);
+      }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
     if (f.glow.length) {
       gl.useProgram(this.main);
       gl.enable(gl.BLEND);

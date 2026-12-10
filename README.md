@@ -67,8 +67,15 @@ A rear-view mirror and two side mirrors draw the road behind you (a second and t
 
 Press **P** (or tap the phone button) to open the phone. The game waits while it is open. Apps:
 
-- **Taxi**: go online and ride requests pop up (Y accepts, X declines). Drive to the green circle and stop to pick up, then stop in the gold circle to drop off.
+- **Taxi**: go online and ride requests pop up (Y accepts, X declines). Drive to the green circle and stop next to the person waiting there: they wave, walk to your car, get in (you can see them in the seat through the tinted window) and you take them to a named place. At the end they get out and walk away. If you drive off before they reach the car, they walk back and wait.
 - **Delivery**: collect an order at a shop (you can walk there) and bring it to the address before the time runs out.
 - **Wallet**: your balance, number of jobs and rating.
 
 Paid fares include a time bonus; crashes lower the tip and the rating. Money is saved in the browser. Jobs only run in Free Drive. Logic test: `tests/jobs.ts`; browser test: `tests/jobs-browser.cjs`.
+
+## City map and named buildings
+
+- **Map:** press **Tab** (or click or tap the minimap) to open the full city map. The game waits while it is open. Drag to move, scroll wheel / pinch / +/- to zoom, tap a building or any spot to see its name and distance, then **SET WAYPOINT**. The waypoint shows as a pink beacon in the street and a pink dot on the minimap, and clears when you arrive. Esc or Tab closes the map.
+- **Names:** every shop and garage with a door, and about 60% of the other big buildings, has a glowing name board (Pizza House, Turbo Garage, City Bank, Grand Hotel...). Shops also get a coloured awning. There are 10 kinds of shop, garages and 9 kinds of big building; a name repeats only (with a number) after all names of that kind are used. The board letters are built from boxes with a small 5x7 font (`src/game/font.ts`, `src/game/brands.ts`) because the engine has no textures.
+- Taxi rides and deliveries now start and end at these named places, and the map and minimap show them (red = shop, orange = garage).
+- Your car's windows are now see-through (tinted) so a passenger can be seen. Logic tests: `tests/brands.ts`, `tests/passenger.ts`; browser test: `tests/pax-browser.cjs`.

@@ -41,6 +41,13 @@ function drawMap(game: Game, canvas: HTMLCanvasElement, dpr: number) {
   }
   ctx.stroke();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const l of game.world.landmarks) {
+    if (l.kind === 'civic') continue;
+    const [x, y] = screen(l.x, l.z);
+    if (Math.hypot(x - R, y - R) >= R - 4) continue;
+    ctx.fillStyle = l.kind === 'garage' ? '#ffb020' : '#ff4a2e';
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+  }
   ctx.fillStyle = '#7c86a8';
   for (const t of game.traffic.cars) {
     const [x, y] = screen(t.x, t.z);
@@ -67,6 +74,15 @@ function drawMap(game: Game, canvas: HTMLCanvasElement, dpr: number) {
     ctx.beginPath();
     ctx.arc(x, y, 6.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  const wp = game.waypoint;
+  if (wp) {
+    let [x, y] = screen(wp.x, wp.z);
+    const d = Math.hypot(x - R, y - R), edge = R - 9;
+    if (d > edge) { x = R + ((x - R) / d) * edge; y = R + ((y - R) / d) * edge; }
+    ctx.fillStyle = '#ff3df2';
+    ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
   }
   if (p && p.mission.mode === 'race') {
@@ -175,7 +191,7 @@ export function Hud({ game }: { game: Game }) {
           <u><s ref={set('bust')} /></u>
         </div>
       </div>
-      <div className="mapwrap"><canvas ref={set('map')} style={{ width: MAP, height: MAP }} /></div>
+      <div className="mapwrap" onClick={() => game.input.onCommand('map')} title="Open map (Tab)" role="button" aria-label="Open the map"><canvas ref={set('map')} style={{ width: MAP, height: MAP }} /></div>
       <div className="speedo">
         <div className="rpm" ref={set('rpm')}>{Array.from({ length: SEGMENTS }, (_, i) => <span key={i} />)}</div>
         <div className="readout">

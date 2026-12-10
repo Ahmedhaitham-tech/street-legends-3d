@@ -100,7 +100,7 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 .timer { font: italic 900 46px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; } .timer.low { color: var(--bad); animation: blink .6s infinite alternate; }
 @keyframes blink { to { opacity: .45; } }
 .progress { width: 240px; height: 5px; background: rgba(255, 255, 255, .15); } .progress i { display: block; height: 100%; width: 0; background: var(--accent2); transition: width .2s; }
-.mapwrap { position: absolute; left: 22px; bottom: 22px; width: 188px; height: 188px; border-radius: 50%; background: #0b0e18; box-shadow: 0 6px 30px rgba(0, 0, 0, .55); }
+.mapwrap { pointer-events: auto; cursor: pointer; position: absolute; left: 22px; bottom: 22px; width: 188px; height: 188px; border-radius: 50%; background: #0b0e18; box-shadow: 0 6px 30px rgba(0, 0, 0, .55); }
 .speedo { position: absolute; right: 26px; bottom: 22px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .rpm { display: flex; gap: 3px; } .rpm span { width: 9px; height: 22px; background: rgba(255, 255, 255, .13); transform: skewX(-18deg); } .rpm span.on { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); } .rpm span.on.hot { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
 .readout { display: flex; align-items: flex-end; gap: 18px; }
@@ -261,3 +261,20 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 .phone-close { background: rgba(8, 10, 18, .7); color: #fff; border: 1px solid var(--line); padding: 7px 16px; border-radius: 8px; cursor: pointer; }
 @media (pointer: coarse) { .offer { left: 50%; bottom: auto; top: 78px; transform: translateX(-50%); } .phone-corner { display: none; } .phone { height: min(330px, 88vh); } }
 @media (pointer: coarse) and (orientation: portrait) { .phone { height: min(560px, 80vh); } .offer { top: 120px; } }
+
+/* ---------- full map ---------- */
+.mapscreen { position: absolute; z-index: 6; inset: 0; display: flex; flex-direction: column; background: #0b0e18; }
+.map-top { display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: var(--panel); border-bottom: 2px solid var(--accent2); flex-wrap: wrap; }
+.map-top > b { font: italic 900 22px var(--display); letter-spacing: .06em; }
+.map-legend { flex: 1; font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 8px; }
+.map-btns { display: flex; gap: 6px; }
+.map-btns button { width: 40px; height: 40px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); font: 800 20px var(--body); color: var(--text); }
+.map-btns button.x { background: var(--accent); color: #190a02; border-color: var(--accent); }
+.map-canvas { position: relative; flex: 1; min-height: 0; touch-action: none; cursor: grab; }
+.map-canvas canvas { display: block; touch-action: none; }
+.map-card { display: flex; align-items: center; gap: 12px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); min-height: 64px; flex-wrap: wrap; }
+.map-card > div { flex: 1; min-width: 160px; } .map-card b { display: block; font: italic 900 20px var(--display); text-transform: uppercase; } .map-card small { color: var(--dim); font-size: 13px; flex: 1; }
+.map-card button { padding: 10px 16px; font: italic 900 14px var(--display); letter-spacing: .06em; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: var(--text); }
+.map-card button.go { background: var(--accent); color: #190a02; border-color: var(--accent); }
+.map-card button.no { color: var(--bad); }

@@ -34,9 +34,9 @@ const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' :
   await p.waitForTimeout(400);
   const obj = await p.textContent('.objective');
   ok('the HUD shows the pickup', /PICK UP/.test(obj), obj);
-  await g(() => { const G = window.__game, a = G.jobs.active; G.car.x = a.from.x; G.car.z = a.from.z; G.car.vx = G.car.vz = 0; });
-  await p.waitForTimeout(500);
-  ok('stopping at the spot picks the passenger up', (await g(() => window.__game.jobs.active?.phase)) === 'dropoff');
+  await g(() => { const G = window.__game, a = G.jobs.active; G.car.x = a.from.x + 4; G.car.z = a.from.z; G.car.vx = G.car.vz = 0; });
+  await p.waitForFunction(() => window.__game.jobs.active?.phase === 'dropoff', null, { timeout: 20000 });
+  ok('stopping at the spot: the passenger walks to the car and gets in', (await g(() => window.__game.jobs.active?.phase)) === 'dropoff');
   await p.screenshot({ path: path.join(out, 'job-dropoff.png') });
   await g(() => { const G = window.__game, a = G.jobs.active; G.car.x = a.to.x; G.car.z = a.to.z; G.car.vx = G.car.vz = 0; });
   await p.waitForTimeout(500);

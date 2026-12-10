@@ -2,6 +2,8 @@
 import { PITCH, SLAB, Interior, Rect, Hole, Stair } from './interior';
 import { rng, Vec3, clamp } from '../engine/math';
 import { MeshBuilder, MeshData, MAT, hex } from '../engine/mesh';
+import { Brand, Namer, PlaceKind, addSign } from './brands';
+import { textPixels } from './font';
 
 export const SPACING = 100;
 export const LINES = 7;
@@ -92,6 +94,24 @@ export interface DoorSpec {
   box: Box;
   /** The hollow ground floor behind the door. */
   room: Box;
+  /** What the shop is called (Pizza House, Turbo Garage...) and its type id. */
+  name: string;
+  type: string;
+}
+
+/** A named building you can drive or walk to. (x, z) is a spot on the pavement in front of it. */
+export interface Landmark {
+  id: number;
+  name: string;
+  type: string;
+  kind: PlaceKind;
+  x: number; z: number;
+  /** Unit vector pointing from the building towards the street. */
+  nx: number; nz: number;
+  /** The building footprint. */
+  box: Box;
+  /** The door, when you can go inside. */
+  doorId: number | null;
 }
 
 export interface World {
@@ -101,6 +121,7 @@ export interface World {
   parks: Box[];
   doors: DoorSpec[];
   interiors: Interior[];
+  landmarks: Landmark[];
 }
 
 const C = {
@@ -162,7 +183,17 @@ function signal(b: MeshBuilder, col: Colliders, cx: number, cz: number, axis: 'x
   col.addCircle({ x: px, z: pz, r: 0.35 });
 }
 
-interface DoorOpt { face: number; kind: 'shop' | 'garage'; bx: number; bz: number; dr: () => number }
+interface DoorOpt { face: number; kind: 'shop' | 'garage'; bx: number; bz: number; dr: () => number; brand: Brand; blk: Box }
+interface SignCtx { namer: Namer; sr: () => number; outer: number[]; blk: Box }
+
+const NORMALS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+
+/** A spot on the pavement 1.3 m inside the kerb in front of a wall. */
+function standPoint(box: Box, blk: Box, face: number, along: number): [number, number] {
+  const gap = [box.z0 - blk.z0, blk.z1 - box.z1, box.x0 - blk.x0, blk.x1 - box.x1][face];
+  const [nx, nz] = NORMALS[face], k = Math.max(2, gap - 1.3);
+  return face < 2 ? [along, (face ? box.z1 : box.z0) + nz * k] : [(face === 2 ? box.x0 : box.x1) + nx * k, along];
+}
 
 /** Ground floor with real walls, a doorway, and, above it, floors joined by stairs. Returns the height where the solid part of the tower starts. */
 function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: DoorOpt): number {
@@ -183,8 +214,7 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
     col.addBox({ x0: ax0, z0: az0, x1: ax1, z1: az1, h: TOP });
   };
   const alongX = o.face < 2;
-  const normals = [[0, -1], [0, 1], [-1, 0], [1, 0]];
-  const [nx, nz] = normals[o.face];
+  const [nx, nz] = NORMALS[o.face];
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const w = x1 - x0, d = z1 - z0;
   // Doorway centre: halfway between the lamps and trees on the pavement so nothing is in the way.
@@ -210,7 +240,8 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
   const dp = face[o.face], pl = (dp.p0 + dp.p1) / 2;
   const glass = hex('#162236');
   if (alongX) b.box(uc, (gh + TOP) / 2, pl, gw, TOP - gh, T, skin); else b.box(pl, (gh + TOP) / 2, uc, T, TOP - gh, gw, skin);
-  const neon = shop ? C.neon[Math.floor(dr() * C.neon.length)] : hex('#ffb020');
+  dr();
+  const neon = o.brand.color;
   const out = pl + (nx + nz) * (T / 2 + 0.07);
   if (alongX) b.box(uc, (gh + TOP) / 2 + 0.05, out, gw + 0.6, 0.4, 0.14, neon, MAT.GLOW);
   else b.box(out, (gh + TOP) / 2 + 0.05, uc, 0.14, 0.4, gw + 0.6, neon, MAT.GLOW);
@@ -323,12 +354,24 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
   col.addBox(gap);
   world.doors.push({
     id: world.doors.length, kind: o.kind, x: gx, z: gz, nx, nz, w: gw, h: gh, box: gap,
-    room: { ...room, h: TOP },
+    room: { ...room, h: TOP }, name: o.brand.name, type: o.brand.type,
   });
+  // The shop name above the door, and a coloured awning over a shop door.
+  const os = pl + (nx + nz) * (T / 2);
+  const span = alongX ? w : d;
+  const px = Math.max(0.08, Math.min(0.16, (Math.min(span, 11) - 1.5) / textPixels(o.brand.name)));
+  addSign(b, { x: alongX ? uc : os, y: TOP + 1.25, z: alongX ? os : uc, nx, nz }, o.brand.name, px, o.brand.color);
+  if (shop) {
+    const aw = hex('#1b1d27');
+    const ax = alongX ? uc : os + nx * 0.7, az = alongX ? os + nz * 0.7 : uc;
+    b.box(ax, 3.55, az, alongX ? gw + 1 : 1.4, 0.1, alongX ? 1.4 : gw + 1, o.brand.color, MAT.MATTE, aw);
+  }
+  const [sx, sz] = standPoint(box, o.blk, o.face, uc);
+  world.landmarks.push({ id: world.landmarks.length, name: o.brand.name, type: o.brand.type, kind: o.kind, x: sx, z: sz, nx, nz, box: { ...box }, doorId: world.doors.length - 1 });
   return Y(storeys);
 }
 
-function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?: DoorOpt) {
+function building(b: MeshBuilder, world: World, box: Box, r: () => number, door: DoorOpt | undefined, sc: SignCtx) {
   const { x0, z0, x1, z1, h } = box;
   const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const wall = C.walls[Math.floor(r() * C.walls.length)];
@@ -340,11 +383,25 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?
     b.box(cx, 1.7, cz, w + 0.12, 2.4, d * 0.78, hex('#162236'), MAT.GLASS);
     b.box(cx, 1.7, cz, w * 0.78, 2.4, d + 0.12, hex('#162236'), MAT.GLASS);
   } else solidFrom = hollowGround(b, world, box, wall, door);
+  // Name board for the big buildings that are not shops: hotel, bank, hospital...
+  let signed = false;
+  if (!door && sc.outer.length && sc.sr() < 0.6) {
+    const brand = sc.namer.next('civic');
+    const face = sc.outer[Math.floor(sc.sr() * sc.outer.length)];
+    const [nx, nz] = NORMALS[face];
+    const alongX = face < 2, span = alongX ? w : d;
+    const px = Math.max(0.08, Math.min(0.16, (Math.min(span, 11) - 1.5) / textPixels(brand.name)));
+    const sxp = alongX ? cx : (face === 2 ? x0 : x1), szp = alongX ? (face === 0 ? z0 : z1) : cz;
+    addSign(b, { x: sxp, y: 3.65, z: szp, nx, nz }, brand.name, px, brand.color);
+    const [lx, lz] = standPoint(box, sc.blk, face, alongX ? cx : cz);
+    world.landmarks.push({ id: world.landmarks.length, name: brand.name, type: brand.type, kind: 'civic', x: lx, z: lz, nx, nz, box: { ...box }, doorId: null });
+    signed = true;
+  }
   if (r() > 0.35) {
     const neon = C.neon[Math.floor(r() * C.neon.length)];
     const side = Math.floor(r() * 4);
     const k = r();
-    if (!door) {
+    if (!door && !signed) {
       if (side < 2) b.box(cx, 3.6, side ? z1 + 0.1 : z0 - 0.1, w * (0.3 + k * 0.4), 0.55, 0.16, neon, MAT.GLOW);
       else b.box(side === 2 ? x1 + 0.1 : x0 - 0.1, 3.6, cz, 0.16, 0.55, d * (0.3 + k * 0.4), neon, MAT.GLOW);
     }
@@ -367,10 +424,12 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number, door?
 
 export function buildWorld(seed = 2024): World {
   const r = rng(seed);
-  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [] };
+  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [], landmarks: [] };
   world.interiors = world.colliders.interiors;
   // Separate random stream for doors so the look of the city stays the same.
   const dr = rng(seed + 991);
+  // Another separate stream for the names and name boards.
+  const sr = rng(seed + 4242), namer = new Namer(sr);
   const col = world.colliders;
 
   // Roads and markings, split into tiles so off-screen parts can be skipped.
@@ -455,11 +514,13 @@ export function buildWorld(seed = 2024): World {
           // Some buildings on the street side get a door: shops you walk into, garages you drive into.
           const roll = dr(), pick = dr();
           let door: DoorOpt | undefined;
+          const outer = split === 1 ? [0, 1, 2, 3] : [a === 0 ? 2 : 3, c === 0 ? 0 : 1];
+          const blk: Box = { x0, z0, x1, z1, h: 0 };
           if (roll < 0.4) {
-            const outer = split === 1 ? [0, 1, 2, 3] : [a === 0 ? 2 : 3, c === 0 ? 0 : 1];
-            door = { face: outer[Math.floor(pick * outer.length)], kind: roll < 0.15 ? 'garage' : 'shop', bx: x0, bz: z0, dr };
+            const kind = roll < 0.15 ? 'garage' : 'shop';
+            door = { face: outer[Math.floor(pick * outer.length)], kind, bx: x0, bz: z0, dr, brand: namer.next(kind), blk };
           }
-          building(b, world, { x0: ix0 + a * w + m, z0: iz0 + c * d + m, x1: ix0 + (a + 1) * w - m, z1: iz0 + (c + 1) * d - m, h }, r, door);
+          building(b, world, { x0: ix0 + a * w + m, z0: iz0 + c * d + m, x1: ix0 + (a + 1) * w - m, z1: iz0 + (c + 1) * d - m, h }, r, door, { namer, sr, outer, blk });
         }
       }
       world.chunks.push(b.build());

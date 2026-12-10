@@ -1,11 +1,12 @@
 // The game controller: owns the renderer, world and all systems, and runs the main loop.
 import { Renderer, DrawItem, GpuMesh } from '../engine/renderer';
 import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
-import { hex } from '../engine/mesh';
+import { hex, splitMesh, MAT } from '../engine/mesh';
 import { buildWorld, nearestLane, World } from './world';
 import { Doors, Door } from './doors';
 import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
-import { Jobs, JobEvent, streetPlaces, shopPlaces } from './jobs';
+import { Jobs, JobEvent, landmarkPlaces, shopPlaces } from './jobs';
+import { Passenger } from './passenger';
 import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, shopDoorMesh, garageDoorMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
@@ -51,6 +52,7 @@ export interface Result {
 export interface Hooks {
   pauseToggle(): void;
   phoneToggle(): void;
+  mapToggle(): void;
   result(r: Result): void;
 }
 
@@ -69,7 +71,14 @@ export class Game {
     kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
     countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, offer: '', offerLeft: 0, mirrors: 0,
   };
-  hooks: Hooks = { pauseToggle() {}, phoneToggle() {}, result() {} };
+  hooks: Hooks = { pauseToggle() {}, phoneToggle() {}, mapToggle() {}, result() {} };
+  /** The spot you marked on the map, if any. */
+  waypoint: { x: number; z: number; name: string } | null = null;
+  /** People from jobs: the one waiting, riding or walking away. */
+  pax: Passenger[] = [];
+  private rider: Passenger | null = null;
+  private paxM: Mat4[][] = [];
+  private paxPed = { id: 998, state: 'walk', pitch: 0, roll: 0, oy: 0, emote: 'wave', variant: 0, shirt: 0, pants: 0, x: 0, z: 0, yaw: 0, phase: 0, pace: 0 } as unknown as Ped;
   scene: Scene = 'attract';
   paused = false;
   car: CarState = createCar(-4.5, -50, 0);
@@ -91,6 +100,9 @@ export class Game {
   private statics: GpuMesh[];
   private podium: GpuMesh;
   private bodies: GpuMesh[];
+  private glasses: GpuMesh[];
+  /** See-through car windows of this frame (blended after the solid things). */
+  private glass: DrawItem[] = [];
   private cabins: GpuMesh[];
   private wheel: GpuMesh;
   private flame: GpuMesh;
@@ -153,11 +165,14 @@ export class Game {
     this.world = buildWorld();
     this.statics = this.world.chunks.map((c) => this.renderer.upload(c));
     this.doors = new Doors(this.world.doors);
-    this.jobs = new Jobs(this.save.work, streetPlaces(), shopPlaces(this.world.doors), (e) => this.jobEvent(e));
+    this.jobs = new Jobs(this.save.work, landmarkPlaces(this.world.landmarks), shopPlaces(this.world.landmarks), (e) => this.jobEvent(e));
+    this.jobs.walkIn = true;
     this.shopDoor = this.renderer.upload(shopDoorMesh());
     this.garageDoor = this.renderer.upload(garageDoorMesh());
     this.podium = this.renderer.upload(podiumMesh());
-    this.bodies = CARS.map((c) => this.renderer.upload(carBody(c.id)));
+    const split = CARS.map((c) => splitMesh(carBody(c.id), MAT.GLASS));
+    this.bodies = split.map((s) => this.renderer.upload(s[0]));
+    this.glasses = split.map((s) => this.renderer.upload(s[1]));
     this.cabins = CARS.map((c) => this.renderer.upload(cockpitMesh(c.id)));
     this.wheel = this.renderer.upload(wheelMesh());
     this.flame = this.renderer.upload(flameMesh());
@@ -281,6 +296,9 @@ export class Game {
     this.fx.reset();
     this.doors.reset();
     this.jobs.reset();
+    this.waypoint = null;
+    this.pax = [];
+    this.rider = null;
     this.police.reset();
     this.police.enabled = this.save.settings.police || mission.mode === 'getaway';
     if (mission.wanted) this.police.setHeat(mission.wanted);
@@ -309,12 +327,46 @@ export class Game {
     this.toast(e.text);
     this.audio.play(e.type === 'paid' ? 'cash' : e.type === 'late' ? 'thud' : 'click');
     if (e.type === 'paid') this.persist();
+    this.paxEvent(e);
   }
+
+  /** Mark a place on the map. A beacon shows it in the street and the minimap shows where it is. */
+  setWaypoint(w: { x: number; z: number; name: string } | null) {
+    this.waypoint = w;
+    if (w) this.toast('Waypoint set: ' + w.name);
+  }
+
+  private carRef() { const c = this.car; return { x: c.x, z: c.z, yaw: c.yaw, speed: Math.abs(c.forward) }; }
+
+  /** The people of a job follow what the job does. */
+  private paxEvent(e: JobEvent) {
+    const a = this.jobs.active, r = this.rider;
+    if (e.type === 'accepted' && a) {
+      const at = a.kind === 'taxi' ? a.from : a.to;
+      const n = VARIANTS.length;
+      const p = new Passenger(at.x, at.z, Math.floor(Math.random() * n), Math.floor(Math.random() * SHIRTS.length), Math.floor(Math.random() * PANTS.length));
+      this.pax.push(p);
+      this.rider = p;
+      this.riderAt = at;
+    } else if (!r) return;
+    else if (e.type === 'boarding') r.call();
+    else if (e.type === 'boardfail') r.recall();
+    else if (e.type === 'picked') r.snapIn();
+    else if (e.type === 'paid' || e.type === 'late' || e.type === 'cancelled') {
+      const at = this.riderAt;
+      if (r.inCar) r.getOut(this.carRef());
+      else if (at && at.nx !== undefined && at.nz !== undefined) r.leave(-at.nx, -at.nz, 5);
+      else r.leave(1, 0, 5);
+      this.rider = null;
+    }
+  }
+  private riderAt: { nx?: number; nz?: number } | null = null;
 
   private command(c: Command) {
     if (this.scene !== 'play') return;
     if (c === 'pause') return this.hooks.pauseToggle();
     if (c === 'phone') return this.hooks.phoneToggle();
+    if (c === 'map') return this.hooks.mapToggle();
     if (this.paused || this.ended) return;
     if (c === 'use') return this.useCar();
     if (c === 'accept') { if (this.jobs.accept()) this.audio.play('click'); return; }
@@ -493,6 +545,13 @@ export class Game {
     if (steps > 14) this.acc = 0;
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
     this.doors.update(dt);
+    if (this.waypoint && Math.hypot(this.waypoint.x - this.focus.x, this.waypoint.z - this.focus.z) < 14) { this.toast('You have arrived'); this.waypoint = null; }
+    {
+      const ref = this.carRef();
+      for (const p of this.pax) p.update(dt, ref);
+      this.pax = this.pax.filter((p) => !p.done);
+      if (this.rider && this.rider.state === 'ride' && this.jobs.active?.phase === 'boarding') this.jobs.board();
+    }
     if (this.mission.mode === 'free') this.jobs.update(dt, { x: this.focus.x, z: this.focus.z, speed: this.onFoot ? 0 : Math.abs(car.forward), onFoot: !!this.onFoot });
     if (this.onFoot) {
       const fl = walkerFloor(this.onFoot);
@@ -645,8 +704,8 @@ export class Game {
     } else if (this.jobs.active) {
       const a = this.jobs.active, tg = this.jobs.target()!;
       const d = Math.round(Math.hypot(tg.x - this.focus.x, tg.z - this.focus.z));
-      h.objective = a.kind === 'taxi' ? (a.phase === 'pickup' ? `PICK UP ${a.who.toUpperCase()}` : `DROP OFF ${a.who.toUpperCase()}`) : (a.phase === 'pickup' ? `COLLECT ${a.who.toUpperCase()}` : `DELIVER ${a.who.toUpperCase()}`);
-      h.detail = `${(a.phase === 'pickup' ? a.from : a.to).name}  ${d} m`;
+      h.objective = a.phase === 'boarding' ? `${a.who.toUpperCase()} IS GETTING IN` : a.kind === 'taxi' ? (a.phase === 'pickup' ? `PICK UP ${a.who.toUpperCase()}` : `DROP OFF ${a.who.toUpperCase()}`) : (a.phase === 'pickup' ? `COLLECT ${a.who.toUpperCase()}` : `DELIVER ${a.who.toUpperCase()}`);
+      h.detail = `${(a.phase !== 'dropoff' ? a.from : a.to).name}  ${d} m`;
       h.hasTimer = a.phase === 'dropoff';
       h.timeLeft = a.time;
       h.progress = a.phase === 'dropoff' ? 1 - a.time / a.total : 0;
@@ -685,6 +744,7 @@ export class Game {
       return;
     }
     items.push({ mesh: this.bodies[ix], model: compose(m[0], pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.roll), tint });
+    this.glass.push({ mesh: this.glasses[ix], model: m[0], alpha: 0.55 });
     let i = 9;
     for (const side of [-1, 1]) for (const [axle, front] of [[spec.axleF, true], [spec.axleR, false]] as const) {
       const ox = side * spec.track;
@@ -705,9 +765,34 @@ export class Game {
     }
   }
 
-  private personItems(items: DrawItem[], p: Ped, M: Mat4[], lift = 0) {
+  /** Job people: the rider sits in the back seat; the others stand, wave, walk or leave. */
+  private paxItems(items: DrawItem[], riding: boolean, car: CarState) {
+    const ped = this.paxPed;
+    let k = 0;
+    for (const q of this.pax) {
+      const isIn = q.state === 'ride' || q.state === 'enter' || q.state === 'exit';
+      if (isIn !== riding) { k++; continue; }
+      while (this.paxM.length <= k) this.paxM.push([mat4(), mat4(), mat4(), mat4(), mat4()]);
+      if (Math.abs(q.x - car.x) <= 140 && Math.abs(q.z - car.z) <= 140) {
+        ped.x = q.x; ped.z = q.z; ped.yaw = q.yaw; ped.phase = q.phase; ped.pace = q.pace;
+        ped.variant = q.variant; ped.shirt = q.shirt; ped.pants = q.pants;
+        ped.state = q.waving ? 'react' : q.pace > 0.05 ? 'walk' : 'wait';
+        ped.emote = 'wave';
+        this.personItems(items, ped, this.paxM[k], 0, q.sit, car.y + COCKPIT[this.spec.id].base - 0.55);
+      }
+      k++;
+    }
+  }
+
+  private personItems(items: DrawItem[], p: Ped, M: Mat4[], lift = 0, sit = 0, seatY = 0) {
     const L = this.pedLocal, z = this.pedPose;
     pedPose(p, this.time, z);
+    if (sit > 0) {
+      z.y += (seatY - z.y) * sit;
+      z.legL += (-1.5 - z.legL) * sit; z.legR += (-1.5 - z.legR) * sit;
+      z.armL += (-0.7 - z.armL) * sit; z.armR += (-0.7 - z.armR) * sit;
+      z.armLz *= 1 - sit; z.armRz *= 1 - sit;
+    }
     const v = VARIANTS[p.variant];
     const shirt = SHIRTS[p.shirt], pants = PANTS[p.pants];
     compose(M[0], z.x, z.y + lift, z.z, z.yaw, z.pitch, z.roll);
@@ -731,12 +816,13 @@ export class Game {
     const back = wide ? 1 : Math.min(2.2, Math.max(1, 1 / (aspect * 1.5)));
     const t = this.time;
 
+    this.glass = [];
     if (this.scene === 'garage') {
       const items: DrawItem[] = [];
       this.carItems(items, { x: 0, y: 0, z: 0, yaw: this.garageYaw, pitch: 0, roll: 0, steerAngle: 0, wheelSpin: 0 }, false);
       r.render({
         eye: [0, 1.7 * Math.sqrt(back), -7.4 * back], target: [0, 0.75, 0], fov: wide ? 0.72 : 0.95, shiftX, shiftY, studio: true, focus: [0, 0, 0], time: t,
-        signals: [0, 0, 0, 0, 0, 0], brake: 0, statics: [this.podium], items, glow: [],
+        signals: [0, 0, 0, 0, 0, 0], brake: 0, statics: [this.podium], items, glow: [], glass: this.glass,
       });
       return;
     }
@@ -757,6 +843,7 @@ export class Game {
       sy = shiftY;
     }
     this.carItems(items, car, inside);
+    if (this.scene === 'play' && !inside) this.paxItems(items, true, car);
     const own = items.length;
     const tm = this.trafficM;
     this.traffic.cars.forEach((tc, k) => {
@@ -764,6 +851,7 @@ export class Game {
       items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
     });
     this.pedItems(items, car);
+    if (this.scene === 'play') this.paxItems(items, false, car);
     if (this.police.enabled) {
       this.police.cops.forEach((cop, k) => {
         if (k >= this.copM.length || cop.dist > 320) return;
@@ -838,6 +926,9 @@ export class Game {
         glow.push({ mesh: this.arrow, model: compose(this.m[13], car.x, car.y + 3.4 + Math.sin(t * 5) * 0.12, car.z, yaw, 0, 0, 1.3, 1.3, 1.3), tint: [1, 0.55, 0.15], alpha: 0.85 });
       }
     }
+    if (this.scene === 'play' && this.waypoint) {
+      glow.push({ mesh: this.beacon, model: compose(this.m[15], this.waypoint.x, 0.05, this.waypoint.z), tint: [1, 0.24, 0.95], alpha: 0.4 + Math.sin(t * 4) * 0.12 });
+    }
     const jt = this.scene === 'play' && this.mission.mode === 'free' ? this.jobs.target() : null;
     if (jt) {
       const col: [number, number, number] = jt.phase === 'pickup' ? [0.2, 1, 0.45] : [1, 0.8, 0.2];
@@ -849,7 +940,7 @@ export class Game {
     }
     r.render({
       eye, target, fov, near, shiftX: sx, shiftY: sy, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t),
-      brake: car.braking ? 1 : 0, statics: this.statics, items, glow,
+      brake: car.braking ? 1 : 0, statics: this.statics, items, glow, glass: this.glass,
     });
     const mc = this.scene === 'play' ? mirrorCount(this.save.settings.mirrors, this.cam.mode, this.save.settings.quality, !!this.onFoot) : 0;
     this.hud.mirrors = mc;

@@ -2,7 +2,7 @@ import { Controls } from './physics';
 import type { Tilt } from './device';
 
 export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro';
-export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown' | 'horn' | 'use' | 'mirrors' | 'phone' | 'accept' | 'decline';
+export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown' | 'horn' | 'use' | 'mirrors' | 'phone' | 'map' | 'accept' | 'decline';
 
 const HELD: { [code: string]: Action } = {
   KeyW: 'throttle', ArrowUp: 'throttle', KeyS: 'brake', ArrowDown: 'brake',
@@ -10,7 +10,7 @@ const HELD: { [code: string]: Action } = {
   Space: 'handbrake', ShiftLeft: 'nitro', ShiftRight: 'nitro',
 };
 const PRESSED: { [code: string]: Command } = {
-  KeyC: 'camera', KeyH: 'horn', KeyF: 'use', Escape: 'pause', KeyP: 'phone', KeyM: 'mirrors', KeyY: 'accept', KeyX: 'decline', KeyR: 'reset',
+  KeyC: 'camera', KeyH: 'horn', KeyF: 'use', Escape: 'pause', KeyP: 'phone', Tab: 'map', KeyM: 'mirrors', KeyY: 'accept', KeyX: 'decline', KeyR: 'reset',
   Equal: 'zoomIn', NumpadAdd: 'zoomIn', Minus: 'zoomOut', NumpadSubtract: 'zoomOut',
 };
 

@@ -6,7 +6,7 @@ import { parseSave, defaultSave } from '../src/game/storage';
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, x = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? '  ' + x : '')); };
 const world = buildWorld();
-const streets = streetPlaces(), shops = shopPlaces(world.doors);
+const streets = streetPlaces(), shops = shopPlaces(world.landmarks);
 ok('places: streets cover the whole grid', streets.length === 7 * 6 * 2 && streets.every((p) => Math.abs(p.x) <= 300 && Math.abs(p.z) <= 300));
 ok('places: one pickup spot per shop', shops.length === world.doors.filter((d) => d.kind === 'shop').length && shops.length > 8);
 ok('fare: grows with distance', fareFor('taxi', 600) > fareFor('taxi', 200) && fareFor('delivery', 400) > fareFor('taxi', 0));

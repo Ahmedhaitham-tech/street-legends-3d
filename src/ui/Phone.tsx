@@ -33,7 +33,7 @@ export function Phone({ game, close }: { game: Game; close: () => void }) {
         {!free && <p className="note">Jobs only work in Free Drive.</p>}
         {a && (
           <div className="card active">
-            <small>{a.phase === 'pickup' ? (taxi ? 'Going to pick up' : 'Going to collect') : (taxi ? 'On the way' : 'Delivering')}</small>
+            <small>{a.phase === 'boarding' ? 'Getting in' : a.phase === 'pickup' ? (taxi ? 'Going to pick up' : 'Going to collect') : (taxi ? 'On the way' : 'Delivering')}</small>
             <b>{a.who}</b>
             <p>{a.from.name} {'→'} {a.to.name}</p>
             <p>{a.metres} m  {'·'}  {a.fare} EGP</p>

@@ -35,6 +35,17 @@ export function hex(color: string): Vec3 {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
+/** Split a mesh in two by material: [everything else, the triangles of `mat`]. Both keep the original bounds. */
+export function splitMesh(m: MeshData, mat: number): [MeshData, MeshData] {
+  const rest: number[] = [], picked: number[] = [];
+  for (let i = 0; i < m.vertices.length; i += STRIDE * 3) {
+    const dst = Math.round(m.vertices[i + 9]) === mat ? picked : rest;
+    for (let k = 0; k < STRIDE * 3; k++) dst.push(m.vertices[i + k]);
+  }
+  const make = (d: number[]): MeshData => ({ vertices: new Float32Array(d), count: d.length / STRIDE, center: m.center, radius: m.radius });
+  return [make(rest), make(picked)];
+}
+
 export class MeshBuilder {
   private data: number[] = [];
 

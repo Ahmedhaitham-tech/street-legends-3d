@@ -1,21 +1,23 @@
 // Phone jobs: drive a taxi or deliver parcels for cash. Pure logic (no DOM or GL) so it can be tested.
-import { lineAt, LINES, SPACING, DoorSpec } from './world';
+import { lineAt, LINES, SPACING, Landmark } from './world';
 
 export type JobKind = 'taxi' | 'delivery';
-export interface Place { x: number; z: number; name: string }
+export interface Place { x: number; z: number; name: string; type?: string; nx?: number; nz?: number }
 export interface Work { cash: number; rides: number; deliveries: number; /** sum of ratings and how many were given */ stars: number; rated: number }
 export interface Offer { kind: JobKind; who: string; from: Place; to: Place; metres: number; fare: number; seconds: number; ttl: number }
-export interface Active { kind: JobKind; who: string; phase: 'pickup' | 'dropoff'; from: Place; to: Place; metres: number; fare: number; total: number; time: number; hits: number }
-export interface JobEvent { type: 'offer' | 'accepted' | 'picked' | 'paid' | 'late' | 'cancelled' | 'expired'; text: string; amount?: number; stars?: number }
+export interface Active { kind: JobKind; who: string; phase: 'pickup' | 'boarding' | 'dropoff'; from: Place; to: Place; metres: number; fare: number; total: number; time: number; hits: number }
+export interface JobEvent { type: 'offer' | 'accepted' | 'boarding' | 'boardfail' | 'picked' | 'paid' | 'late' | 'cancelled' | 'expired'; text: string; amount?: number; stars?: number }
 export interface Who { x: number; z: number; speed: number; onFoot: boolean }
 
 export const OFFER_TIME = 25;
 export const ARRIVE_RADIUS = { taxi: 9, delivery: 11 };
 /** A car must be going slower than this (m/s) to pick up or drop off. */
 export const STOP_SPEED = 5;
+/** While a passenger walks to the car it must stay slower than this (m/s), and the passenger gives up after this many seconds. */
+export const BOARD_SPEED = 8;
+export const BOARD_TIMEOUT = 14;
 
 const DISTRICTS = ['Downtown', 'Old Town', 'Harbor View', 'Central Station', 'City Hall', 'Grand Hotel', 'Sunset Mall', 'Tech Park', 'General Hospital', 'Stadium', 'University', 'Opera House', 'Riverside', 'Market Square', 'Airport Road', 'City Museum', 'Sports Club', 'Palm Plaza', 'Cinema Row', 'Lake Side'];
-const SHOPS = ['Burger Hub', 'City Pharmacy', 'Pizza House', 'Coffee Corner', 'Tech Store', 'Fresh Bakery', 'Super Market', 'Kebab Grill', 'Flower Shop', 'Book Store'];
 const PEOPLE = ['Ahmed', 'Mona', 'Omar', 'Salma', 'Youssef', 'Nour', 'Karim', 'Laila', 'Hassan', 'Dina', 'Tarek', 'Farida'];
 const ITEMS = ['Pizza', 'Groceries', 'Parcel', 'Medicine', 'Flowers', 'Coffee order', 'Burgers', 'Books'];
 
@@ -31,9 +33,16 @@ export function streetPlaces(): Place[] {
   return out;
 }
 
-/** The pavement in front of each shop door. */
-export function shopPlaces(doors: DoorSpec[]): Place[] {
-  return doors.filter((d) => d.kind === 'shop').map((d) => ({ x: d.x + d.nx * 6, z: d.z + d.nz * 6, name: SHOPS[d.id % SHOPS.length] }));
+const toPlace = (l: Landmark): Place => ({ x: l.x, z: l.z, name: l.name, type: l.type, nx: l.nx, nz: l.nz });
+
+/** The pavement in front of the shops you can walk into: pickup points for deliveries. */
+export function shopPlaces(landmarks: Landmark[]): Place[] {
+  return landmarks.filter((l) => l.kind === 'shop').map(toPlace);
+}
+
+/** Every named building: taxi rides start and end here. */
+export function landmarkPlaces(landmarks: Landmark[]): Place[] {
+  return landmarks.map(toPlace);
 }
 
 export const fareFor = (kind: JobKind, metres: number) => Math.round(kind === 'taxi' ? 18 + metres * 0.14 : 25 + metres * 0.16);
@@ -46,6 +55,9 @@ export class Jobs {
   active: Active | null = null;
   private wait = 0;
   private hitCool = 0;
+  private boardT = 0;
+  /** When true a taxi passenger has to walk to the car and get in (the game calls `board()`); otherwise they are in at once. */
+  walkIn = false;
 
   constructor(public work: Work, private streets: Place[], private shops: Place[], private emit: (e: JobEvent) => void = () => {}, private rnd: () => number = Math.random) {}
 
@@ -65,8 +77,9 @@ export class Jobs {
   target(): { x: number; z: number; phase: 'pickup' | 'dropoff'; kind: JobKind } | null {
     const a = this.active;
     if (!a) return null;
-    const p = a.phase === 'pickup' ? a.from : a.to;
-    return { x: p.x, z: p.z, phase: a.phase, kind: a.kind };
+    const pick = a.phase !== 'dropoff';
+    const p = pick ? a.from : a.to;
+    return { x: p.x, z: p.z, phase: pick ? 'pickup' : 'dropoff', kind: a.kind };
   }
 
   private pick<T>(list: T[]): T { return list[Math.floor(this.rnd() * list.length)]; }
@@ -111,6 +124,16 @@ export class Jobs {
     return true;
   }
 
+  /** The passenger is in the car. */
+  board() {
+    const a = this.active;
+    if (!a || a.phase !== 'boarding') return false;
+    a.phase = 'dropoff';
+    a.time = a.total;
+    this.emit({ type: 'picked', text: `${a.who} is in. Take them to ${a.to.name}` });
+    return true;
+  }
+
   /** The car hit something. */
   bump(strength: number) {
     if (this.active && strength > 4 && this.hitCool <= 0) { this.active.hits++; this.hitCool = 1; }
@@ -120,11 +143,21 @@ export class Jobs {
     this.hitCool -= dt;
     const a = this.active;
     if (a) {
-      const t = a.phase === 'pickup' ? a.from : a.to;
+      const t = a.phase === 'dropoff' ? a.to : a.from;
       const near = Math.hypot(t.x - p.x, t.z - p.z) < ARRIVE_RADIUS[a.kind];
       const ready = near && (p.onFoot ? a.kind === 'delivery' : p.speed < STOP_SPEED);
+      if (a.phase === 'boarding') {
+        this.boardT += dt;
+        if (!near || p.speed > BOARD_SPEED || p.onFoot) { a.phase = 'pickup'; this.emit({ type: 'boardfail', text: `${a.who} is waiting. Stop next to them` }); }
+        else if (this.boardT > BOARD_TIMEOUT) this.board();
+        return;
+      }
       if (a.phase === 'pickup') {
-        if (ready) {
+        if (ready && this.walkIn && a.kind === 'taxi') {
+          a.phase = 'boarding';
+          this.boardT = 0;
+          this.emit({ type: 'boarding', text: `${a.who} is coming` });
+        } else if (ready) {
           a.phase = 'dropoff';
           a.time = a.total;
           this.emit({ type: 'picked', text: a.kind === 'taxi' ? `${a.who} is in. Take them to ${a.to.name}` : `Got it. Deliver to ${a.to.name}` });
