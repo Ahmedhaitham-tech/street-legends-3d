@@ -124,6 +124,13 @@ export class Jobs {
     return true;
   }
 
+  /** Pay for something in a shop. False (and nothing taken) when the wallet is too thin. */
+  spend(n: number) {
+    if (this.work.cash < n) return false;
+    this.work.cash -= n;
+    return true;
+  }
+
   /** The passenger is in the car. */
   board() {
     const a = this.active;

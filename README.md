@@ -79,3 +79,12 @@ Paid fares include a time bonus; crashes lower the tip and the rating. Money is 
 - **Names:** every shop and garage with a door, and about 60% of the other big buildings, has a glowing name board (Pizza House, Turbo Garage, City Bank, Grand Hotel...). Shops also get a coloured awning. There are 10 kinds of shop, garages and 9 kinds of big building; a name repeats only (with a number) after all names of that kind are used. The board letters are built from boxes with a small 5x7 font (`src/game/font.ts`, `src/game/brands.ts`) because the engine has no textures.
 - Taxi rides and deliveries now start and end at these named places, and the map and minimap show them (red = shop, orange = garage).
 - Your car's windows are now see-through (tinted) so a passenger can be seen. Logic tests: `tests/brands.ts`, `tests/passenger.ts`; browser test: `tests/pax-browser.cjs`.
+
+## Inside the shops and garages
+
+Every shop and garage you can walk into has its own look, built in `src/game/furnish.ts`:
+
+- **Every place:** a checkered floor in its own colours, a painted band round the walls in the shop colour, the name over the back wall, posters or menu boards on the side walls, coloured hanging lamps, a counter with a till, and a person who works there. They wave when you walk in and say "Welcome to ...!".
+- **Pizza:** brick oven with a fire, tables with red tops and stools. **Burger:** booths, a grill and a neon jukebox. **Coffee:** espresso machine, sofa corner, plants. **Bakery:** glass cases with bread and cakes, a bread rack, an oven. **Pharmacy:** white shelves of medicine, a green cross on the wall, a fridge. **Market:** aisles of shelves, produce crates, glowing fridges. **Kebab:** a spinning shawarma spit with a hot grill. **Flowers:** buckets of flowers and a display table. **Books:** rows of tall bookshelves and armchairs with lamps. **Tech:** demo tables with glowing screens and a wall of TVs. **Garage:** a car lift, tyre stacks, a tool wall, a red toolbox, oil drums and a mechanic.
+- **Buying:** stand at the counter (the hint appears) and press **F**. Food places, the market and garages sell something that refills your nitro (pizza 40, burger 45, coffee 25, croissant 20, shawarma 35, energy drink 20, garage service 80 EGP) and take the money from your phone wallet; if you are short, nothing is taken. Other shops just chat. On phones the button says BUY.
+- Tests: `tests/furnish.ts` (every counter can be reached from the door), `tests/shops-browser.cjs` (screenshots of every kind of place, buying).

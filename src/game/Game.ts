@@ -2,7 +2,7 @@
 import { Renderer, DrawItem, GpuMesh } from '../engine/renderer';
 import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
 import { hex, splitMesh, MAT } from '../engine/mesh';
-import { buildWorld, nearestLane, World } from './world';
+import { buildWorld, nearestLane, World, CURB } from './world';
 import { Doors, Door } from './doors';
 import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
 import { Jobs, JobEvent, landmarkPlaces, shopPlaces } from './jobs';
@@ -72,6 +72,11 @@ export class Game {
     countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, offer: '', offerLeft: 0, mirrors: 0,
   };
   hooks: Hooks = { pauseToggle() {}, phoneToggle() {}, mapToggle() {}, result() {} };
+  /** Which shop or garage you are inside (its door id), or -1. */
+  private insideDoor = -1;
+  private serveHintAt = new Map<number, number>();
+  private chat = 0;
+  private keeperM = new Map<number, Mat4[]>();
   /** The spot you marked on the map, if any. */
   waypoint: { x: number; z: number; name: string } | null = null;
   /** People from jobs: the one waiting, riding or walking away. */
@@ -336,6 +341,71 @@ export class Game {
     if (w) this.toast('Waypoint set: ' + w.name);
   }
 
+  /** The counter (or garage bench) you are standing at inside a shop, if any. */
+  serveNear(): Door | null {
+    if (this.scene !== 'play') return null;
+    const x = this.onFoot ? this.onFoot.x : this.car.x, z = this.onFoot ? this.onFoot.z : this.car.z;
+    const y = this.onFoot ? this.onFoot.y : 0;
+    if (y > 2) return null;
+    for (const d of this.doors.list) {
+      if (Math.abs(d.serve.x - x) > 3.5 || Math.abs(d.serve.z - z) > 3.5) continue;
+      if (Math.hypot(d.serve.x - x, d.serve.z - z) <= 3.2) return d;
+    }
+    return null;
+  }
+
+  /** What each kind of place sells: an energy item that refills the nitro. Other shops just chat. */
+  private static MENU: { [type: string]: { item: string; price: number } } = {
+    pizza: { item: 'a pizza slice', price: 40 }, burger: { item: 'a burger', price: 45 }, coffee: { item: 'a coffee', price: 25 },
+    bakery: { item: 'a croissant', price: 20 }, kebab: { item: 'a shawarma', price: 35 }, market: { item: 'an energy drink', price: 20 },
+    garage: { item: 'a full service', price: 80 },
+  };
+  private static CHAT: { [type: string]: string[] } = {
+    pharmacy: ['Stay healthy and drive safe!', 'Need anything? Just ask.', 'We open every day, even holidays.'],
+    flowers: ['Fresh flowers arrive every morning.', 'Roses are our best seller.', 'A bouquet makes any day better.'],
+    books: ['Looking for something to read?', 'Quiet corner upstairs if you want to sit.', 'New novels came in this week.'],
+    tech: ['The fastest phones in town.', 'Ask me about our new gadgets.', 'Everything here comes with a warranty.'],
+    pizza: ['Hot out of the oven!'], burger: ['Best burgers in the city!'], coffee: ['Fresh beans every day.'],
+    bakery: ['Still warm from the oven.'], kebab: ['Grilled to order!'], market: ['Fresh deliveries every day.'], garage: ['Your car is in good hands.'],
+  };
+
+  /** F at the counter: buy what the place sells, or have a chat. */
+  private serve(d: Door) {
+    const m = Game.MENU[d.type];
+    const lines = Game.CHAT[d.type] ?? ['Welcome!'];
+    const line = lines[this.chat++ % lines.length];
+    this.audio.play('click');
+    if (!m) return this.toast(`${d.name}: "${line}"`);
+    if (this.car.nitro >= 99.5) return this.toast(`${d.name}: "${line}" Your nitro is already full.`);
+    if (!this.jobs.spend(m.price)) return this.toast(`${d.name}: ${m.item} costs ${m.price} EGP. You have ${Math.floor(this.save.work.cash)} EGP. Earn more with the phone jobs.`);
+    this.car.nitro = 100;
+    this.persist();
+    this.audio.play('cash');
+    this.toast(`Bought ${m.item} for ${m.price} EGP. Nitro full. "${line}"`);
+  }
+
+  /** The people who work in the shops you can see, standing at their counter. */
+  private keeperItems(items: DrawItem[], car: CarState) {
+    const f = this.focus, ped = this.paxPed;
+    for (const d of this.doors.list) {
+      const dx = d.keeper.x - f.x, dz = d.keeper.z - f.z, dist = Math.hypot(dx, dz);
+      if (dist > 45) continue;
+      let M = this.keeperM.get(d.id);
+      if (!M) this.keeperM.set(d.id, (M = [mat4(), mat4(), mat4(), mat4(), mat4()]));
+      ped.x = d.keeper.x; ped.z = d.keeper.z; ped.phase = 0; ped.pace = 0;
+      ped.variant = (d.id * 5 + 3) % VARIANTS.length;
+      ped.shirt = d.kind === 'garage' ? 7 : (d.id * 7 + 2) % SHIRTS.length;
+      ped.pants = (d.id * 3) % PANTS.length;
+      const near = dist < 9 && this.insideDoor === d.id;
+      ped.state = near ? 'react' : 'wait';
+      ped.emote = 'wave';
+      // turn to face you when you walk in
+      ped.yaw = near ? Math.atan2(-dx, -dz) : d.keeper.yaw;
+      this.personItems(items, ped, M, CURB);
+    }
+    void car;
+  }
+
   private carRef() { const c = this.car; return { x: c.x, z: c.z, yaw: c.yaw, speed: Math.abs(c.forward) }; }
 
   /** The people of a job follow what the job does. */
@@ -429,6 +499,8 @@ export class Game {
   useCar() {
     if (this.scene !== 'play' || this.paused || this.ended || this.countdown > 0) return;
     const door = this.useDoor();
+    const sv = door ? null : this.serveNear();
+    if (sv) return this.serve(sv);
     if (door) {
       const now = this.doors.toggle(door);
       this.audio.play(door.kind === 'garage' ? 'thud' : 'click');
@@ -560,6 +632,26 @@ export class Game {
         this.lastFloor = fl;
       }
     } else this.lastFloor = 0;
+    {
+      // Walking into a shop: the person at the counter welcomes you.
+      const x = this.onFoot ? this.onFoot.x : car.x, z = this.onFoot ? this.onFoot.z : car.z, y = this.onFoot ? this.onFoot.y : 0;
+      let inId = -1;
+      if (y < 4) for (const d of this.doors.list) if (x > d.room.x0 && x < d.room.x1 && z > d.room.z0 && z < d.room.z1) { inId = d.id; break; }
+      if (inId !== this.insideDoor) {
+        this.insideDoor = inId;
+        if (inId >= 0) {
+          const d = this.doors.list[inId];
+          this.toast(`Welcome to ${d.name}!`);
+          this.audio.play('beep');
+        }
+      }
+      const sv = this.serveNear();
+      if (sv && this.time - (this.serveHintAt.get(sv.id) ?? -99) > 20) {
+        this.serveHintAt.set(sv.id, this.time);
+        const m = Game.MENU[sv.type];
+        this.toast(m ? `Press F to buy ${m.item} (${m.price} EGP)` : 'Press F to talk');
+      }
+    }
     {
       const d = this.useDoor();
       if (d && this.time - (this.doorHintAt.get(d.id) ?? -99) > 25) {
@@ -851,7 +943,7 @@ export class Game {
       items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
     });
     this.pedItems(items, car);
-    if (this.scene === 'play') this.paxItems(items, false, car);
+    if (this.scene === 'play') { this.paxItems(items, false, car); this.keeperItems(items, car); }
     if (this.police.enabled) {
       this.police.cops.forEach((cop, k) => {
         if (k >= this.copM.length || cop.dist > 320) return;

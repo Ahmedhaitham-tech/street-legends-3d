@@ -4,6 +4,7 @@ import { rng, Vec3, clamp } from '../engine/math';
 import { MeshBuilder, MeshData, MAT, hex } from '../engine/mesh';
 import { Brand, Namer, PlaceKind, addSign } from './brands';
 import { textPixels } from './font';
+import { furnish, floorColor } from './furnish';
 
 export const SPACING = 100;
 export const LINES = 7;
@@ -97,6 +98,9 @@ export interface DoorSpec {
   /** What the shop is called (Pizza House, Turbo Garage...) and its type id. */
   name: string;
   type: string;
+  /** The person who works here, and where a customer stands to be served. */
+  keeper: { x: number; z: number; yaw: number };
+  serve: { x: number; z: number };
 }
 
 /** A named building you can drive or walk to. (x, z) is a spot on the pavement in front of it. */
@@ -327,34 +331,30 @@ function hollowGround(b: MeshBuilder, world: World, box: Box, wall: Vec3, o: Doo
     col.addBox({ ...q, y0: level ? yb : undefined, h: yb + hgt });
   };
   const fl = rectU(-Wu / 2, Wu / 2, 0, Dv);
-  b.floor(fl.x0, fl.z0, fl.x1, fl.z1, CURB + 0.015, shop ? hex('#bdb6aa') : hex('#6f6e70'));
+  b.floor(fl.x0, fl.z0, fl.x1, fl.z1, CURB + 0.015, floorColor(o.brand.type));
   // Desks on the upper floors.
   for (let k = 1; k < storeys; k++) for (const sv of [0.3, 0.5]) for (const su of [-6, 0, 6]) {
     prop(su - 0.9, su + 0.9, Dv * sv, Dv * sv + 0.9, 0.75, hex('#6b5440'), false, k);
   }
-  if (shop) {
-    prop(-5, 5, Dv * 0.6, Dv * 0.6 + 1.2, 1.1, hex('#5b4332'), false);
-    prop(uS + 2 * LW + 1, Wu / 2 - 2, Dv - 0.9, Dv, 2.2, hex('#3d4252'));
-    for (const sgn of [-1, 1]) for (const fu of [0.3, 0.55]) prop(sgn * Wu * fu - 0.5, sgn * Wu * fu + 0.5, 3, 9, 2.0, hex('#4a5266'));
-  } else {
+  if (!shop) {
     const yl = hex('#e9b634');
     for (const sgn of [-1, 1]) {
       const q = rectU(sgn * 3 - 0.07, sgn * 3 + 0.07, 1, Dv - 4);
       b.floor(q.x0, q.z0, q.x1, q.z1, CURB + 0.03, yl);
     }
-    prop(Wu * 0.2, Wu * 0.2 + 5, Dv - 1.1, Dv, 1.0, hex('#6a4a2c'), false);
-    prop(Wu * 0.2 + 1, Wu * 0.2 + 2, Dv - 0.8, Dv - 0.3, 1.25, C.red, false);
-    const q = rectU(Wu / 2 - 1.2 - 0.45, Wu / 2 - 1.2 + 0.45, Dv - 1.65, Dv - 0.75);
-    const dx = (q.x0 + q.x1) / 2, dz = (q.z0 + q.z1) / 2;
-    b.cylinder(dx, CURB, dz, 0.45, 0.45, 0.95, 8, hex('#2d5f9a'), MAT.MATTE);
-    col.addCircle({ x: dx, z: dz, r: 0.5 });
   }
+  const furn = furnish({
+    b, col, type: o.brand.type, color: o.brand.color, name: o.brand.name, Wu, Dv,
+    pt: (u, v) => (alongX ? [uc0 + u, vw(v)] : [vw(v), uc0 + u]),
+    rect: rectU, floorY: CURB + 0.015, ceilY: TOP, nx, nz, off, gw,
+    rnd: rng(7000 + world.doors.length),
+  });
   const gx = alongX ? uc : pl, gz = alongX ? pl : uc;
   const gap = alongX ? { x0: uc - gw / 2, z0: dp.p0, x1: uc + gw / 2, z1: dp.p1, h: TOP } : { x0: dp.p0, z0: uc - gw / 2, x1: dp.p1, z1: uc + gw / 2, h: TOP };
   col.addBox(gap);
   world.doors.push({
     id: world.doors.length, kind: o.kind, x: gx, z: gz, nx, nz, w: gw, h: gh, box: gap,
-    room: { ...room, h: TOP }, name: o.brand.name, type: o.brand.type,
+    room: { ...room, h: TOP }, name: o.brand.name, type: o.brand.type, keeper: furn.keeper, serve: furn.serve,
   });
   // The shop name above the door, and a coloured awning over a shop door.
   const os = pl + (nx + nz) * (T / 2);

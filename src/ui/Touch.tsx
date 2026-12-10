@@ -125,7 +125,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
     return () => { removeEventListener('resize', f); removeEventListener('orientationchange', f); };
   }, []);
   useEffect(() => {
-    const id = setInterval(() => { setManual(game.car.manual); setFoot(game.onFoot !== null); setFree(game.mission.mode === 'free'); setDoor(game.useDoor() !== null); }, 250);
+    const id = setInterval(() => { setManual(game.car.manual); setFoot(game.onFoot !== null); setFree(game.mission.mode === 'free'); setDoor(game.useDoor() !== null || game.serveNear() !== null); }, 250);
     const onFs = () => setFull(isFullscreen());
     document.addEventListener('fullscreenchange', onFs);
     return () => { clearInterval(id); document.removeEventListener('fullscreenchange', onFs); };
@@ -148,7 +148,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
         <Tap className="pausebtn" label="Pause" onTap={onPause}>II</Tap>
         <Tap className="phonebtn" label="Phone" onTap={() => game.input.onCommand('phone')}><PhoneIcon /></Tap>
         <Tap className="cambtn" label="Change camera" onTap={() => game.input.onCommand('camera')}>CAM</Tap>
-        {(free || door) && <Tap className="usebtn" label={door ? 'Open or close the door' : foot ? 'Get back in the car' : 'Get out of the car'} onTap={() => game.input.onCommand('use')}>{door ? 'DOOR' : foot ? 'IN' : 'OUT'}</Tap>}
+        {(free || door) && <Tap className="usebtn" label={door ? 'Use the door or counter' : foot ? 'Get back in the car' : 'Get out of the car'} onTap={() => game.input.onCommand('use')}>{door ? (game.useDoor() ? 'DOOR' : 'BUY') : foot ? 'IN' : 'OUT'}</Tap>}
         <Tap className="hornbtn" label="Horn" onTap={() => game.input.onCommand('horn')}>HORN</Tap>
         {fullscreenSupported() && (
           <Tap className="fsbtn" label={full ? 'Exit fullscreen' : 'Fullscreen'} onTap={() => (full ? void exitFullscreen() : void enterFullscreen())}>{full ? '✕' : '⛶'}</Tap>
