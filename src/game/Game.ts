@@ -7,7 +7,7 @@ import { Doors, Door } from './doors';
 import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
 import { Fuel, TANK, LOW, CRITICAL, PUMP_RANGE, PUMP_SPEED } from './fuel';
 import { Jobs, JobEvent, landmarkPlaces, shopPlaces } from './jobs';
-import { Passenger } from './passenger';
+import { Passenger, toWorld } from './passenger';
 import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, shopDoorMesh, garageDoorMesh, arrowMesh, podiumMesh, cockpitMesh,
   steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
@@ -91,6 +91,8 @@ export class Game {
   pax: Passenger[] = [];
   private rider: Passenger | null = null;
   private paxM: Mat4[][] = [];
+  private driverM: Mat4[] = [mat4(), mat4(), mat4(), mat4(), mat4()];
+  private driverPed = { id: 997, state: 'wait', pitch: 0, roll: 0, oy: 0, emote: 'none', variant: 1, shirt: 2, pants: 1, x: 0, z: 0, yaw: 0, phase: 0, pace: 0 } as unknown as Ped;
   private paxPed = { id: 998, state: 'walk', pitch: 0, roll: 0, oy: 0, emote: 'wave', variant: 0, shirt: 0, pants: 0, x: 0, z: 0, yaw: 0, phase: 0, pace: 0 } as unknown as Ped;
   scene: Scene = 'attract';
   paused = false;
@@ -1039,6 +1041,12 @@ export class Game {
     }
     this.carItems(items, car, inside);
     if (this.scene === 'play' && !inside) this.paxItems(items, true, car);
+    // You, at the wheel (not drawn when you walk or when the camera is inside the car).
+    if (this.scene === 'play' && !inside && !this.onFoot) {
+      const d = this.driverPed, [dx, dz] = toWorld(car, 0.4, -0.1);
+      d.x = dx; d.z = dz; d.yaw = car.yaw; d.phase = 0; d.pace = 0;
+      this.personItems(items, d, this.driverM, 0.12, 1, car.y + COCKPIT[this.spec.id].base - 0.5);
+    }
     const own = items.length;
     const tm = this.trafficM;
     this.traffic.cars.forEach((tc, k) => {
