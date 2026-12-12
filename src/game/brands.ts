@@ -4,7 +4,7 @@ import { MeshBuilder, MAT, hex } from '../engine/mesh';
 import { Vec3 } from '../engine/math';
 import { textRuns, textPixels } from './font';
 
-export type PlaceKind = 'shop' | 'garage' | 'civic';
+export type PlaceKind = 'shop' | 'garage' | 'civic' | 'station';
 
 export interface BrandType {
   id: string;
@@ -29,6 +29,7 @@ export const BRAND_TYPES: BrandType[] = [
   { id: 'books', kind: 'shop', label: 'Books', color: c('#b08cff'), names: ['BOOK STORE', 'PAGE TURNER', 'READERS NOOK', 'LIBRARY CAFE', 'STORY BOOKS'] },
   { id: 'tech', kind: 'shop', label: 'Tech', color: c('#27e0ff'), names: ['TECH STORE', 'PIXEL SHOP', 'GADGET ZONE', 'MOBILE WORLD', 'BYTE STORE'] },
   { id: 'garage', kind: 'garage', label: 'Garage', color: c('#ffb020'), names: ['TURBO GARAGE', 'AUTO CARE', 'SPEED FIX', 'CITY MOTORS', 'PIT STOP', 'WHEEL WORKS', 'ENGINE LAB', 'TIRE CENTER', 'OIL & GO', 'DRIFT GARAGE'] },
+  { id: 'petrol', kind: 'station', label: 'Petrol', color: c('#2fe6c0'), names: ['STAR PETROL', 'GREEN FUEL', 'CITY PETROL', 'NILE FUEL', 'SPEED PETROL', 'SUN FUEL'] },
   { id: 'hotel', kind: 'civic', label: 'Hotel', color: c('#ffd36a'), names: ['GRAND HOTEL', 'PALM HOTEL', 'CITY INN', 'SKY HOTEL'] },
   { id: 'bank', kind: 'civic', label: 'Bank', color: c('#5ad1ff'), names: ['CITY BANK', 'NILE BANK', 'UNITED BANK', 'TRUST BANK'] },
   { id: 'hospital', kind: 'civic', label: 'Hospital', color: c('#ff5470'), names: ['GENERAL HOSPITAL', 'CARE HOSPITAL', 'SUNRISE CLINIC', 'CITY CLINIC'] },

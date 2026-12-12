@@ -118,7 +118,17 @@ export interface Landmark {
   doorId: number | null;
 }
 
+export interface Station {
+  id: number;
+  name: string;
+  /** A spot in the lane between the pump islands. */
+  x: number; z: number;
+  pumps: { x: number; z: number }[];
+  box: Box;
+}
+
 export interface World {
+  stations: Station[];
   chunks: MeshData[];
   colliders: Colliders;
   buildings: Box[];
@@ -422,9 +432,68 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number, door:
   world.buildings.push(box);
 }
 
+/** Blocks that hold a petrol station instead of buildings. */
+const STATION_BLOCKS: [number, number][] = [[1, 4], [4, 1], [3, 3], [0, 2]];
+
+/** A forecourt with a canopy, two pump islands, a small shop and a price sign. */
+function petrolStation(b: MeshBuilder, world: World, area: Box, brand: Brand, _sr: () => number) {
+  const col = world.colliders;
+  const { x0, z0, x1, z1 } = area;
+  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  const green = brand.color;
+  const slab = hex('#4b4e57'), paint = hex('#e8e4dc'), body = hex('#e6e6ea');
+  b.floor(x0, z0, x1, z1, CURB + 0.02, slab);
+  // Painted edge and lane arrows' stripes so it reads as a forecourt.
+  b.floor(x0 + 1, z0 + 1, x1 - 1, z0 + 1.25, CURB + 0.03, paint);
+  b.floor(x0 + 1, z1 - 1, x1 - 1, z1 - 0.75, CURB + 0.03, paint);
+  // Shop at the back.
+  const sh: Box = { x0: mx - 14, z0: z1 - 11, x1: mx + 14, z1: z1 - 2, h: 4.5 };
+  b.box(mx, CURB + 2.25, (sh.z0 + sh.z1) / 2, 28, 4.5, 9, body);
+  b.box(mx, 4.7, (sh.z0 + sh.z1) / 2, 28.8, 0.3, 9.8, hex('#2a2d36'));
+  b.box(mx, 3.5, sh.z0 - 0.02, 28.1, 0.5, 0.06, green, MAT.GLOW);
+  b.box(mx, 1.6, sh.z0 - 0.03, 24, 2.2, 0.08, hex('#162236'), MAT.GLASS);
+  col.addBox(sh);
+  world.buildings.push(sh);
+  const px = Math.max(0.08, Math.min(0.16, 22 / textPixels(brand.name)));
+  addSign(b, { x: mx, y: 3.95, z: sh.z0, nx: 0, nz: -1 }, brand.name, px, green);
+  // Canopy.
+  const cy = 5.6, cx0 = mx - 13, cx1 = mx + 13, cz0 = mz - 13, cz1 = mz + 5;
+  b.box(mx, cy, (cz0 + cz1) / 2, cx1 - cx0, 0.5, cz1 - cz0, hex('#d8dae0'));
+  for (const zz of [cz0, cz1]) b.box(mx, cy, zz, cx1 - cx0 + 0.1, 0.55, 0.12, green, MAT.GLOW);
+  for (const xx of [cx0, cx1]) b.box(xx, cy, (cz0 + cz1) / 2, 0.12, 0.55, cz1 - cz0 + 0.1, green, MAT.GLOW);
+  for (const sx of [-7, 7]) b.box(mx + sx, cy - 0.3, mz - 4, 3, 0.08, 14, hex('#fff6d8'), MAT.GLOW);
+  // Two pump islands with a column at each end and two pumps each.
+  const pumps: { x: number; z: number }[] = [];
+  for (const sx of [-7, 7]) {
+    const ix = mx + sx;
+    b.box(ix, CURB + 0.08, mz - 4, 1.4, 0.12, 12, hex('#b9b5ae'));
+    for (const zz of [mz - 10, mz + 2]) {
+      b.cylinder(ix, CURB, zz, 0.42, 0.42, cy - CURB, 8, hex('#e8e8ee'));
+      b.box(ix, 1.2, zz, 0.9, 2, 0.9, green, MAT.MATTE);
+      col.addCircle({ x: ix, z: zz, r: 0.6 });
+    }
+    for (const zz of [mz - 7, mz - 1]) {
+      b.box(ix, CURB + 0.85, zz, 0.8, 1.55, 0.9, hex('#d93a3a'));
+      b.box(ix, CURB + 1.3, zz, 0.84, 0.5, 0.94, hex('#10131a'));
+      b.box(ix, CURB + 1.3, zz, 0.86, 0.3, 0.96, green, MAT.GLOW);
+      b.box(ix + (sx < 0 ? 0.5 : -0.5), CURB + 0.8, zz + 0.3, 0.12, 0.9, 0.12, hex('#16181e'));
+      col.addBox({ x0: ix - 0.45, z0: zz - 0.5, x1: ix + 0.45, z1: zz + 0.5, h: 1.7 });
+      pumps.push({ x: ix, z: zz });
+    }
+  }
+  // Price pylon near the street corner.
+  const py = x1 - 9, pz = z0 + 4;
+  b.cylinder(py, CURB, pz, 0.3, 0.25, 10, 6, hex('#2a2d36'), MAT.METAL);
+  col.addCircle({ x: py, z: pz, r: 0.5 });
+  for (const nz of [-1, 1]) addSign(b, { x: py, y: 10.4, z: pz + nz * 0.25, nx: 0, nz }, 'PETROL', 0.2, green);
+  const stand: Box = { x0: cx0, z0: cz0, x1: cx1, z1: cz1, h: cy };
+  world.stations.push({ id: world.stations.length, name: brand.name, x: mx, z: mz - 4, pumps, box: stand });
+  world.landmarks.push({ id: world.landmarks.length, name: brand.name, type: brand.type, kind: 'station', x: mx, z: mz - 4, nx: 0, nz: -1, box: { ...stand }, doorId: null });
+}
+
 export function buildWorld(seed = 2024): World {
   const r = rng(seed);
-  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [], landmarks: [] };
+  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [], landmarks: [], stations: [] };
   world.interiors = world.colliders.interiors;
   // Separate random stream for doors so the look of the city stays the same.
   const dr = rng(seed + 991);
@@ -504,6 +573,8 @@ export function buildWorld(seed = 2024): World {
         b.cylinder(mx, CURB + 0.8, mz, 0.7, 0.4, 3.4, 8, C.white);
         b.cylinder(mx, CURB + 4.2, mz, 0.8, 0, 1.2, 8, C.neon[1], MAT.GLOW);
         col.addCircle({ x: mx, z: mz, r: 3.2 });
+      } else if (STATION_BLOCKS.some(([si, sj]) => si === i && sj === j)) {
+        petrolStation(b, world, { x0: ix0, z0: iz0, x1: ix1, z1: iz1, h: 0 }, namer.next('station'), sr);
       } else {
         const downtown = 1 - Math.min(1, Math.hypot((x0 + x1) / 2, (z0 + z1) / 2) / (HALF * 1.1));
         const split = r() < 0.2 ? 1 : 2;

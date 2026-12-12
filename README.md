@@ -88,3 +88,15 @@ Every shop and garage you can walk into has its own look, built in `src/game/fur
 - **Pizza:** brick oven with a fire, tables with red tops and stools. **Burger:** booths, a grill and a neon jukebox. **Coffee:** espresso machine, sofa corner, plants. **Bakery:** glass cases with bread and cakes, a bread rack, an oven. **Pharmacy:** white shelves of medicine, a green cross on the wall, a fridge. **Market:** aisles of shelves, produce crates, glowing fridges. **Kebab:** a spinning shawarma spit with a hot grill. **Flowers:** buckets of flowers and a display table. **Books:** rows of tall bookshelves and armchairs with lamps. **Tech:** demo tables with glowing screens and a wall of TVs. **Garage:** a car lift, tyre stacks, a tool wall, a red toolbox, oil drums and a mechanic.
 - **Buying:** stand at the counter (the hint appears) and press **F**. Food places, the market and garages sell something that refills your nitro (pizza 40, burger 45, coffee 25, croissant 20, shawarma 35, energy drink 20, garage service 80 EGP) and take the money from your phone wallet; if you are short, nothing is taken. Other shops just chat. On phones the button says BUY.
 - Tests: `tests/furnish.ts` (every counter can be reached from the door), `tests/shops-browser.cjs` (screenshots of every kind of place, buying).
+
+## Fuel and petrol stations
+
+- **Fuel gauge:** in Free Drive, the tank (60 L) shows next to the speed. It turns orange under 20% and red, blinking, under 8%.
+- **Burning:** idling sips fuel; throttle, speed and nitro burn more. A full tank lasts roughly 20 minutes at full throttle.
+- **Petrol stations:** 4 stations in the city, shown on the map and minimap in teal. Each has a canopy, two pump islands and a small shop.
+- **Filling up:** stop (under 9 km/h) beside a pump. It fills at 6 L/s and takes 2 EGP per litre from your work cash. With little cash it buys what it can. If you are broke and nearly empty, the attendant gives you 8 L once per visit.
+- **Warnings:** at 20% a message appears and the nearest station is marked on the map as a waypoint (if you have none).
+- **Empty tank:** no throttle and no nitro. If you stay stopped for 6 seconds, a tow truck takes you to the nearest station with 12 L for a fee of up to 60 EGP.
+- **Missions:** fuel only applies in Free Drive; missions don't use it.
+- Prices and rates are game values, not real ones. The tank refills at the start of each session (fuel is not saved).
+- Tests: `tests/fuel.ts`, `tests/stations.ts`, `tests/fuel-browser.cjs`.

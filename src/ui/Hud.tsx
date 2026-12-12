@@ -45,7 +45,7 @@ function drawMap(game: Game, canvas: HTMLCanvasElement, dpr: number) {
     if (l.kind === 'civic') continue;
     const [x, y] = screen(l.x, l.z);
     if (Math.hypot(x - R, y - R) >= R - 4) continue;
-    ctx.fillStyle = l.kind === 'garage' ? '#ffb020' : '#ff4a2e';
+    ctx.fillStyle = l.kind === 'garage' ? '#ffb020' : l.kind === 'station' ? '#2fe6c0' : '#ff4a2e';
     ctx.fillRect(x - 2, y - 2, 4, 4);
   }
   ctx.fillStyle = '#7c86a8';
@@ -150,6 +150,14 @@ export function Hud({ game }: { game: Game }) {
       }
       text('speed', String(Math.round(h.kmh)));
       text('gear', h.gear < 0 ? 'R' : String(h.gear));
+      const fb = r.current.fuelbox!;
+      fb.style.display = h.fuelOn ? '' : 'none';
+      if (h.fuelOn) {
+        text('fuell', String(Math.ceil(h.fuelL)));
+        r.current.fuelbar!.style.height = h.fuel + '%';
+        fb.classList.toggle('low', h.fuel < 20 && h.fuel >= 8);
+        fb.classList.toggle('crit', h.fuel < 8);
+      }
       text('mode', h.manual ? 'MANUAL' : 'AUTO');
       text('obj', h.objective);
       text('detail', h.detail);
@@ -196,6 +204,10 @@ export function Hud({ game }: { game: Game }) {
         <div className="rpm" ref={set('rpm')}>{Array.from({ length: SEGMENTS }, (_, i) => <span key={i} />)}</div>
         <div className="readout">
           <div className="gearbox"><b ref={set('gear')}>1</b><small ref={set('mode')} /></div>
+          <div className="fuel" ref={set('fuelbox')} aria-label="Fuel">
+            <div className="fbar"><i ref={set('fuelbar')} /></div>
+            <div className="ftxt"><b ref={set('fuell')}>60</b><small>FUEL L</small></div>
+          </div>
           <div className="kmh"><b ref={set('speed')}>0</b><small>KM/H</small></div>
         </div>
         <div className="nitro"><span>NITRO</span><div><i ref={set('nitro')} /></div></div>

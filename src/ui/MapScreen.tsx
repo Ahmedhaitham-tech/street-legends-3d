@@ -4,7 +4,7 @@ import { lineAt, LINES, HALF, ROAD_HW, Landmark } from '../game/world';
 import { typeById } from '../game/brands';
 
 const hexOf = (c: number[], a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
-const KIND_LABEL = { shop: 'Shop', garage: 'Garage', civic: 'Building' } as const;
+const KIND_LABEL = { shop: 'Shop', garage: 'Garage', civic: 'Building', station: 'Petrol station · fill up here' } as const;
 const SPAN = HALF + ROAD_HW + 30;
 
 interface Pick { name: string; sub: string; x: number; z: number; inside: boolean }
@@ -233,7 +233,7 @@ export function MapScreen({ game, close }: { game: Game; close: () => void }) {
     <div className="mapscreen" role="dialog" aria-label="City map">
       <div className="map-top">
         <b>CITY MAP</b>
-        <span className="map-legend"><i style={{ background: '#ff4a2e' }} />Shops <i style={{ background: '#ffb020' }} />Garages <i style={{ background: '#5ad1ff' }} />Places <i style={{ background: '#3dff73' }} />Pick up <i style={{ background: '#ff3df2' }} />Waypoint</span>
+        <span className="map-legend"><i style={{ background: '#ff4a2e' }} />Shops <i style={{ background: '#ffb020' }} />Garages <i style={{ background: '#2fe6c0' }} />Petrol <i style={{ background: '#5ad1ff' }} />Places <i style={{ background: '#3dff73' }} />Pick up <i style={{ background: '#ff3df2' }} />Waypoint</span>
         <div className="map-btns">
           <button onClick={() => zoomBy(1 / 1.4)} aria-label="Zoom out">−</button>
           <button onClick={() => zoomBy(1.4)} aria-label="Zoom in">+</button>

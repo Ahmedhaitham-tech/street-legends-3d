@@ -5,6 +5,7 @@ import { hex, splitMesh, MAT } from '../engine/mesh';
 import { buildWorld, nearestLane, World, CURB } from './world';
 import { Doors, Door } from './doors';
 import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
+import { Fuel, TANK, LOW, CRITICAL, PUMP_RANGE, PUMP_SPEED } from './fuel';
 import { Jobs, JobEvent, landmarkPlaces, shopPlaces } from './jobs';
 import { Passenger } from './passenger';
 import {
@@ -39,6 +40,8 @@ export interface Hud {
   offer: string; offerLeft: number;
   /** Mirrors being drawn: 0 none, 1 rear-view only, 3 all. */
   mirrors: number;
+  /** Fuel: share of the tank (0-100), litres, whether it applies in this mode. */
+  fuel: number; fuelL: number; fuelOn: boolean;
 }
 
 export interface Result {
@@ -69,8 +72,13 @@ export class Game {
   readonly cam = new ChaseCamera();
   readonly hud: Hud = {
     kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
-    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, offer: '', offerLeft: 0, mirrors: 0,
+    countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, offer: '', offerLeft: 0, mirrors: 0, fuel: 100, fuelL: TANK, fuelOn: false,
   };
+  readonly fuel = new Fuel();
+  private fuelLevel = 0;   // 0 fine, 1 low, 2 critical, 3 empty
+  private fuelPay = 0;     // money owed for fuel poured so far, in EGP
+  private stuckT = 0;      // seconds spent empty and stopped
+  private visit: { pump: number; hint: boolean; full: boolean; broke: boolean; pity: boolean; said: number } | null = null;
   hooks: Hooks = { pauseToggle() {}, phoneToggle() {}, mapToggle() {}, result() {} };
   /** Which shop or garage you are inside (its door id), or -1. */
   private insideDoor = -1;
@@ -301,6 +309,8 @@ export class Game {
     this.fx.reset();
     this.doors.reset();
     this.jobs.reset();
+    this.fuel.reset();
+    this.fuelLevel = 0; this.fuelPay = 0; this.stuckT = 0; this.visit = null;
     this.waypoint = null;
     this.pax = [];
     this.rider = null;
@@ -320,6 +330,92 @@ export class Game {
     this.paused = p;
     this.input.clear();
     if (p) this.audio.update(null, 0);
+  }
+
+  /** Burn fuel while driving, warn when it runs low, fill up beside a pump, and send help when stuck empty. */
+  private updateFuel(dt: number, throttle: number) {
+    const f = this.fuel, car = this.car;
+    const speed = Math.abs(car.forward);
+    if (!this.onFoot) f.burn(dt, throttle, speed, car.boosting);
+    // Warnings when the level drops into a new band.
+    const lvl = f.empty ? 3 : f.share < CRITICAL ? 2 : f.share < LOW ? 1 : 0;
+    if (lvl > this.fuelLevel) {
+      const st = this.nearestStation(car.x, car.z);
+      if (lvl === 1) {
+        this.toast(`Low fuel. ${st.name} is marked on the map`);
+        if (!this.waypoint) this.waypoint = { x: st.x, z: st.z, name: st.name };
+        this.audio.play('click');
+      } else if (lvl === 2) this.toast('Almost out of fuel!');
+      else this.toast('Out of fuel. Roadside help is coming');
+    }
+    this.fuelLevel = f.share >= LOW + 0.05 ? 0 : lvl;
+    // Pumps.
+    let pi = -1, pd = Infinity;
+    const pumps = this.pumps;
+    for (let i = 0; i < pumps.length; i++) {
+      const d = Math.hypot(pumps[i].x - car.x, pumps[i].z - car.z);
+      if (d < pd) { pd = d; pi = i; }
+    }
+    if (pd > 24) this.visit = null;
+    else if (!this.visit) this.visit = { pump: pi, hint: false, full: false, broke: false, pity: false, said: 0 };
+    const v = this.visit;
+    if (v && pd < PUMP_RANGE && speed < PUMP_SPEED && !this.onFoot) {
+      if (f.litres < TANK - 0.2) {
+        const cash = this.jobs.work.cash;
+        if (cash < 1 && f.litres < 5 && !v.pity) {
+          v.pity = true; f.litres += 8;
+          this.toast('The attendant gives you 8 litres. Pay him back later');
+        } else {
+          const r = f.refuel(dt, cash - this.fuelPay);
+          this.fuelPay += r.cost;
+          while (this.fuelPay >= 1 && this.jobs.spend(1)) this.fuelPay -= 1;
+          if (r.litres > 0) {
+            v.said += dt;
+            if (v.said > 0.3) {
+              v.said = 0;
+              this.toast(`Filling up  ${f.litres.toFixed(0)} / ${TANK} L`);
+              this.audio.play('click');
+            }
+          }
+          if (r.broke && !v.broke) { v.broke = true; this.toast('Not enough cash for more fuel'); this.persist(); }
+          if (r.full && !v.full) { v.full = true; this.fuelPay = 0; this.toast('Tank full. Thank you!'); this.audio.play('cash'); this.persist(); }
+        }
+      }
+    } else if (v && pd < 14 && f.share < 0.6 && !v.hint && !this.onFoot) {
+      v.hint = true;
+      this.toast('Stop beside a pump to fill up');
+    }
+    // Stuck empty: a tow truck takes you to the nearest station for a small fee.
+    if (f.empty && speed < 1.5) this.stuckT += dt; else this.stuckT = 0;
+    if (this.stuckT > 6) {
+      this.stuckT = 0;
+      const st = this.nearestStation(car.x, car.z), p = st.pumps[0];
+      const manual = car.manual, nitro = car.nitro;
+      this.car = createCar(p.x - 2.6, p.z, 0);
+      this.car.manual = manual; this.car.nitro = nitro;
+      f.reset(12);
+      const fee = Math.min(Math.floor(this.jobs.work.cash), 60);
+      if (fee > 0) this.jobs.spend(fee);
+      this.fuelLevel = 0;
+      this.toast(fee > 0 ? `Towed to ${st.name}. Fee ${fee} EGP` : `Towed to ${st.name}. Free this time`);
+      this.audio.play('thud');
+      this.persist();
+    }
+  }
+
+  private get pumps() {
+    if (!this.pumpCache) this.pumpCache = this.world.stations.flatMap((s) => s.pumps);
+    return this.pumpCache;
+  }
+  private pumpCache: { x: number; z: number }[] | null = null;
+
+  nearestStation(x: number, z: number) {
+    let best = this.world.stations[0], bd = Infinity;
+    for (const s of this.world.stations) {
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best;
   }
 
   toast(text: string) {
@@ -574,7 +670,10 @@ export class Game {
     const car = this.car;
     const spec = this.spec;
     const live = this.countdown <= 0 && !this.ended;
-    const controls = live ? this.input.read() : this.ended ? { ...NO_CONTROLS, handbrake: true } : NO_CONTROLS;
+    const raw = live ? this.input.read() : this.ended ? { ...NO_CONTROLS, handbrake: true } : NO_CONTROLS;
+    const fuelOn = this.mission.mode === 'free';
+    // An empty tank means no engine: no throttle, no nitro.
+    const controls = fuelOn && this.fuel.empty ? { ...raw, throttle: 0, nitro: false } : raw;
     if (this.countdown > 0) {
       const before = Math.ceil(this.countdown);
       this.countdown -= dt;
@@ -615,6 +714,7 @@ export class Game {
       if (live && this.progress) this.missionStep(STEP);
     }
     if (steps > 14) this.acc = 0;
+    if (fuelOn && live) this.updateFuel(dt, controls.throttle);
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
     this.doors.update(dt);
     if (this.waypoint && Math.hypot(this.waypoint.x - this.focus.x, this.waypoint.z - this.focus.z) < 14) { this.toast('You have arrived'); this.waypoint = null; }
@@ -769,6 +869,9 @@ export class Game {
     h.rpm = c.rpm;
     h.gear = c.gear;
     h.nitro = c.nitro;
+    h.fuelOn = this.mission.mode === 'free';
+    h.fuel = this.fuel.share * 100;
+    h.fuelL = this.fuel.litres;
     h.boosting = c.boosting;
     h.manual = c.manual;
     h.onFoot = this.onFoot !== null;
