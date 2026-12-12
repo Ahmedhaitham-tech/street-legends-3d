@@ -100,3 +100,10 @@ Every shop and garage you can walk into has its own look, built in `src/game/fur
 - **Missions:** fuel only applies in Free Drive; missions don't use it.
 - Prices and rates are game values, not real ones. The tank refills at the start of each session (fuel is not saved).
 - Tests: `tests/fuel.ts`, `tests/stations.ts`, `tests/fuel-browser.cjs`.
+
+## Kerbs and steps
+
+- The car now touches the ground with four wheels. Climbing a kerb tilts the body (pitch and roll) and it settles on the pavement.
+- A wheel that climbs a step takes speed from the car and kicks the body up. A fast, square hit thumps (sound and camera shake); a slow or angled climb is gentle. You are never stuck on a kerb.
+- Pump islands at petrol stations are low raised areas with the same behaviour.
+- Test: `tests/kerb.ts`.

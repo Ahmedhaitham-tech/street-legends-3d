@@ -59,8 +59,16 @@ export class Colliders {
   }
 }
 
+/** Low raised areas you can drive or walk over (pump islands and the like). */
+export const raised: { x0: number; z0: number; x1: number; z1: number; y: number }[] = [];
+
 /** Height of the drivable ground at a point (sidewalks and blocks are raised). */
 export function groundHeight(x: number, z: number): number {
+  for (const r of raised) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r.y;
+  return baseHeight(x, z);
+}
+
+function baseHeight(x: number, z: number): number {
   if (Math.abs(x) > HALF + ROAD_HW || Math.abs(z) > HALF + ROAD_HW) return CURB;
   const off = (v: number) => {
     const t = (((v + HALF) % SPACING) + SPACING) % SPACING;
@@ -467,6 +475,7 @@ function petrolStation(b: MeshBuilder, world: World, area: Box, brand: Brand, _s
   for (const sx of [-7, 7]) {
     const ix = mx + sx;
     b.box(ix, CURB + 0.08, mz - 4, 1.4, 0.12, 12, hex('#b9b5ae'));
+    raised.push({ x0: ix - 0.7, z0: mz - 10, x1: ix + 0.7, z1: mz + 2, y: CURB + 0.14 });
     for (const zz of [mz - 10, mz + 2]) {
       b.cylinder(ix, CURB, zz, 0.42, 0.42, cy - CURB, 8, hex('#e8e8ee'));
       b.box(ix, 1.2, zz, 0.9, 2, 0.9, green, MAT.MATTE);
@@ -495,6 +504,7 @@ export function buildWorld(seed = 2024): World {
   const r = rng(seed);
   const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [], landmarks: [], stations: [] };
   world.interiors = world.colliders.interiors;
+  raised.length = 0;
   // Separate random stream for doors so the look of the city stays the same.
   const dr = rng(seed + 991);
   // Another separate stream for the names and name boards.

@@ -39,6 +39,8 @@ export interface CarState {
   roll: number; rollV: number;
   /** Strength of the strongest impact since last read */
   impact: number;
+  /** Ground height under each wheel on the previous step (front-left, front-right, rear-left, rear-right). */
+  gw?: number[];
 }
 
 export function createCar(x = 0, z = 0, yaw = 0): CarState {
@@ -136,7 +138,8 @@ export function stepCar(c: CarState, spec: CarSpec, input: Controls, world: Coll
   c.wheelSpin += (vf / spec.wheelR) * dt;
 
   collideStatic(c, world);
-  suspension(c, (vf - before) / dt, vf * c.yawRate, dt);
+  wheels(c, spec);
+  suspension(c, spec, (vf - before) / dt, vf * c.yawRate, dt);
   gearbox(c, spec, throttle, dt);
 }
 
@@ -192,14 +195,55 @@ export function collideStatic(c: CarState, world: Colliders) {
   }
 }
 
-function suspension(c: CarState, along: number, side: number, dt: number) {
-  const ground = groundHeight(c.x, c.z);
+/** The four wheel contact points in the world: front-left, front-right, rear-left, rear-right. */
+function wheelPoints(c: CarState, spec: CarSpec): [number, number][] {
+  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), lx = fz, lz = -fx, t = spec.track;
+  const at = (a: number, l: number): [number, number] => [c.x + fx * a + lx * l, c.z + fz * a + lz * l];
+  return [at(spec.axleF, t), at(spec.axleF, -t), at(spec.axleR, t), at(spec.axleR, -t)];
+}
+
+/**
+ * Kerbs and other steps act like on a real car: a wheel that climbs one takes speed from the car,
+ * kicks the body up, and a hard hit from the side of the step thumps. Slow and at an angle it is easy.
+ */
+function wheels(c: CarState, spec: CarSpec) {
+  const pts = wheelPoints(c, spec);
+  const now = pts.map(([x, z]) => groundHeight(x, z));
+  const was = c.gw;
+  c.gw = now;
+  if (!was) return;
+  for (let i = 0; i < 4; i++) {
+    const dh = now[i] - was[i];
+    if (dh < 0.04) continue;
+    const [x, z] = pts[i];
+    // Direction towards the higher ground, from the slope around the wheel.
+    const gx = groundHeight(x + 0.5, z) - groundHeight(x - 0.5, z), gz = groundHeight(x, z + 0.5) - groundHeight(x, z - 0.5);
+    const gl = Math.hypot(gx, gz);
+    if (gl < 0.04) continue;
+    const nx = gx / gl, nz = gz / gl;
+    const vn = c.vx * nx + c.vz * nz;
+    if (vn < 0.3) continue;
+    const k = Math.min(1, dh / 0.18);
+    const loss = Math.min(0.5, 2.2 * dh) * 0.5;
+    c.vx -= nx * vn * loss;
+    c.vz -= nz * vn * loss;
+    c.vy += Math.min(2.5, vn * 0.35 * k);
+    c.impact = Math.max(c.impact, Math.min(4, vn * 0.3 * k));
+  }
+}
+
+function suspension(c: CarState, spec: CarSpec, along: number, side: number, dt: number) {
+  // The body rides on the average of its wheels and tilts to match when some are up on a kerb.
+  const w = c.gw ?? [0, 0, 0, 0].map(() => groundHeight(c.x, c.z));
+  const ground = (w[0] + w[1] + w[2] + w[3]) / 4;
+  const tiltP = -Math.atan2((w[0] + w[1] - w[2] - w[3]) / 2, spec.axleF - spec.axleR);
+  const tiltR = Math.atan2((w[0] + w[2] - w[1] - w[3]) / 2, spec.track);
   c.vy += ((ground - c.y) * 220 - c.vy * 16) * dt;
   c.y += c.vy * dt;
-  const pitchT = clamp(-along * 0.0021, -0.05, 0.06);
+  const pitchT = clamp(-along * 0.0021, -0.05, 0.06) + tiltP;
   c.pitchV += ((pitchT - c.pitch) * 90 - c.pitchV * 11) * dt - c.vy * dt * 0.5;
   c.pitch += c.pitchV * dt;
-  const rollT = clamp(side * 0.0019, -0.065, 0.065);
+  const rollT = clamp(side * 0.0019, -0.065, 0.065) + tiltR;
   c.rollV += ((rollT - c.roll) * 80 - c.rollV * 10) * dt;
   c.roll += c.rollV * dt;
 }
