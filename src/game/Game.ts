@@ -1,7 +1,7 @@
 // The game controller: owns the renderer, world and all systems, and runs the main loop.
 import { Renderer, DrawItem, GpuMesh } from '../engine/renderer';
 import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
-import { hex, splitMesh, MAT } from '../engine/mesh';
+import { hex, splitMesh, MAT, MeshBuilder } from '../engine/mesh';
 import { buildWorld, nearestLane, World, CURB } from './world';
 import { Doors, Door } from './doors';
 import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
@@ -122,6 +122,7 @@ export class Game {
   private wheel: GpuMesh;
   private flame: GpuMesh;
   private puff: GpuMesh;
+  private cube: GpuMesh;
   private backfire: GpuMesh;
   /** Tyre smoke and exhaust backfire. */
   fx = new Effects();
@@ -192,6 +193,7 @@ export class Game {
     this.wheel = this.renderer.upload(wheelMesh());
     this.flame = this.renderer.upload(flameMesh());
     this.puff = this.renderer.upload(puffMesh());
+    { const cb = new MeshBuilder(); cb.box(0, 0, 0, 1, 1, 1, [1, 1, 1]); this.cube = this.renderer.upload(cb.build()); }
     this.copMesh = this.renderer.upload(trafficMesh(0, true));
     this.police.onStars = (s, before) => this.onStars(s, before);
     this.police.onBusted = () => this.getBusted();
@@ -312,6 +314,7 @@ export class Game {
     this.doors.reset();
     this.jobs.reset();
     this.fuel.reset();
+    this.pumpState = null; this.hidden.clear();
     this.fuelLevel = 0; this.fuelPay = 0; this.stuckT = 0; this.visit = null;
     this.waypoint = null;
     this.pax = [];
@@ -405,11 +408,112 @@ export class Game {
     }
   }
 
-  private get pumps() {
-    if (!this.pumpCache) this.pumpCache = this.world.stations.flatMap((s) => s.pumps);
-    return this.pumpCache;
+  /** Every pump with its state: boom is -1 while intact, then the seconds since it blew up. */
+  private pumpState: { x: number; z: number; boom: number; fuse: number }[] | null = null;
+  private hidden = new Map<number, number>();
+  private blastM: Mat4[] = [];
+  private blastI = 0;
+  private pumpList() {
+    if (!this.pumpState) this.pumpState = this.world.stations.flatMap((s) => s.pumps.map((p) => ({ x: p.x, z: p.z, boom: -1, fuse: -1 })));
+    return this.pumpState;
   }
-  private pumpCache: { x: number; z: number }[] | null = null;
+  private get pumps() { return this.pumpList().filter((p) => p.boom < 0); }
+
+  /** The people who work at the pumps: one on each island, facing the cars. */
+  private attendants() {
+    const out: { id: number; x: number; z: number; yaw: number }[] = [];
+    for (const s of this.world.stations) {
+      for (let k = 0; k < 2; k++) {
+        const a = s.pumps[k * 2], b = s.pumps[k * 2 + 1];
+        out.push({ id: s.id * 2 + k, x: a.x, z: (a.z + b.z) / 2, yaw: k === 0 ? Math.PI / 2 : -Math.PI / 2 });
+      }
+    }
+    return out;
+  }
+
+  /** A hard hit on a pump sets it off. */
+  private checkPumpHit() {
+    const car = this.car;
+    if (car.impact < 7) return;
+    for (const p of this.pumpList()) {
+      if (p.boom >= 0) continue;
+      for (const off of [1.35, 0, -1.35]) {
+        const x = car.x + Math.sin(car.yaw) * off, z = car.z + Math.cos(car.yaw) * off;
+        if (Math.hypot(p.x - x, p.z - z) < 2.4) { this.blow(p, true); return; }
+      }
+    }
+  }
+
+  private blow(p: { x: number; z: number; boom: number; fuse: number }, first: boolean) {
+    if (p.boom >= 0) return;
+    p.boom = 0; p.fuse = -1;
+    this.audio.play('crash', 3);
+    this.cam.bump(first ? 12 : 7);
+    for (const q of this.pumpList()) {
+      if (q.boom < 0 && q.fuse < 0 && Math.hypot(q.x - p.x, q.z - p.z) < 7) q.fuse = 0.35 + Math.random() * 0.4;
+    }
+    let fled = 0;
+    for (const a of this.attendants()) {
+      if (Math.hypot(a.x - p.x, a.z - p.z) < 10 && (this.hidden.get(a.id) ?? 0) < this.time) { this.hidden.set(a.id, this.time + 45); fled++; }
+    }
+    if (!first) return;
+    const c = this.car;
+    const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1;
+    if (d < 8) {
+      const k = 14 * (1 - d / 12);
+      c.vx += (dx / d) * k; c.vz += (dz / d) * k; c.vy = 3.5; c.nitro = 0;
+    }
+    const fee = Math.min(Math.floor(this.jobs.work.cash), 150);
+    if (fee > 0) this.jobs.spend(fee);
+    if (this.police.enabled) this.police.crime(60);
+    this.toast(`BOOM! You blew up a pump${fee > 0 ? `. Damages ${fee} EGP` : ''}${fled ? '. The attendants ran away' : ''}`);
+    this.persist();
+  }
+
+  private updateBlasts(dt: number) {
+    for (const p of this.pumpList()) {
+      if (p.boom >= 0) p.boom += dt;
+      else if (p.fuse >= 0) { p.fuse -= dt; if (p.fuse <= 0) this.blow(p, false); }
+    }
+  }
+
+  /** Attendants at the pumps, and the fire and wreck of any pump that blew up. */
+  private stationItems(items: DrawItem[], glow: DrawItem[], car: CarState) {
+    this.blastI = 0;
+    const M = () => { if (this.blastI >= this.blastM.length) this.blastM.push(mat4()); return this.blastM[this.blastI++]; };
+    const ped = this.paxPed, f = this.focus, t = this.time;
+    for (const a of this.attendants()) {
+      const dx = a.x - f.x, dz = a.z - f.z;
+      if (Math.abs(dx) > 70 || Math.abs(dz) > 70 || (this.hidden.get(a.id) ?? 0) > t) continue;
+      let Ms = this.keeperM.get(1000 + a.id);
+      if (!Ms) this.keeperM.set(1000 + a.id, (Ms = [mat4(), mat4(), mat4(), mat4(), mat4()]));
+      const cd = Math.hypot(car.x - a.x, car.z - a.z);
+      ped.x = a.x; ped.z = a.z; ped.phase = a.id; ped.pace = 0;
+      ped.variant = (a.id * 3 + 1) % VARIANTS.length; ped.shirt = 3; ped.pants = 1;
+      const near = cd < 9 && !this.onFoot;
+      ped.state = near ? 'react' : 'wait';
+      ped.emote = 'wave';
+      ped.yaw = near ? Math.atan2(car.x - a.x, car.z - a.z) : a.yaw;
+      this.personItems(items, ped, Ms, CURB + 0.14);
+    }
+    for (const p of this.pumpList()) {
+      if (p.boom < 0 || Math.abs(p.x - f.x) > 120 || Math.abs(p.z - f.z) > 120) continue;
+      // the burnt pump
+      items.push({ mesh: this.cube, model: compose(M(), p.x, CURB + 0.9, p.z, 0, 0, 0, 0.95, 1.8, 1.05), tint: [0.06, 0.055, 0.05] });
+      if (p.boom < 0.9) {
+        const k = p.boom / 0.9, sz = 2 + k * 8;
+        glow.push({ mesh: this.puff, model: compose(M(), p.x, CURB + 1.5 + k * 1.5, p.z, 0, 0, 0, sz, sz, sz), tint: [1, 0.72, 0.25], alpha: (1 - k) * 0.85 });
+      }
+      if (p.boom < 30) {
+        const fade = Math.min(1, (30 - p.boom) / 6);
+        for (let i = 0; i < 3; i++) {
+          const w = Math.sin(t * 9 + i * 2.1 + p.x), h = 0.6 + (Math.sin(t * 6 + i * 1.7) + 1) * 0.4;
+          const sz = (1.1 + i * 0.35) * h * fade + 0.2;
+          glow.push({ mesh: this.puff, model: compose(M(), p.x + w * 0.2, CURB + 1.9 + i * 0.8 * h, p.z + Math.cos(t * 7 + i) * 0.2, 0, 0, 0, sz, sz * 1.3, sz), tint: i === 0 ? [1, 0.35, 0.08] : [1, 0.6, 0.15], alpha: 0.5 * fade });
+        }
+      }
+    }
+  }
 
   nearestStation(x: number, z: number) {
     let best = this.world.stations[0], bd = Infinity;
@@ -714,8 +818,10 @@ export class Game {
         for (const cop of this.police.cops) this.traffic.collide(cop.car);
       }
       if (live && this.progress) this.missionStep(STEP);
+      if (car.impact >= 7) this.checkPumpHit();
     }
     if (steps > 14) this.acc = 0;
+    this.updateBlasts(dt);
     if (fuelOn && live) this.updateFuel(dt, controls.throttle);
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
     this.doors.update(dt);
@@ -1054,7 +1160,7 @@ export class Game {
       items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
     });
     this.pedItems(items, car);
-    if (this.scene === 'play') { this.paxItems(items, false, car); this.keeperItems(items, car); }
+    if (this.scene === 'play') { this.paxItems(items, false, car); this.keeperItems(items, car); this.stationItems(items, glow, car); }
     if (this.police.enabled) {
       this.police.cops.forEach((cop, k) => {
         if (k >= this.copM.length || cop.dist > 320) return;

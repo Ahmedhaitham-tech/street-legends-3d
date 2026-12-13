@@ -107,3 +107,11 @@ Every shop and garage you can walk into has its own look, built in `src/game/fur
 - A wheel that climbs a step takes speed from the car and kicks the body up. A fast, square hit thumps (sound and camera shake); a slow or angled climb is gentle. You are never stuck on a kerb.
 - Pump islands at petrol stations are low raised areas with the same behaviour.
 - Test: `tests/kerb.ts`.
+
+## Pump attendants and explosions
+
+- Each petrol station has two attendants in green shirts, one on each pump island. They turn to face you and wave when you drive up.
+- Hit a pump hard (about 25 km/h or more) and it explodes: fireball, flames for 30 seconds, a burnt wreck that no longer sells fuel, and a blast that throws your car back. The pumps next to it blow up a moment later.
+- Consequences: 150 EGP damages (or all your cash if you have less), nitro emptied, police attention if police are on, and the nearby attendants run away for 45 seconds.
+- A gentle touch does nothing. Pumps stay burnt for the rest of the session.
+- Test: `tests/blast-browser.cjs`.
