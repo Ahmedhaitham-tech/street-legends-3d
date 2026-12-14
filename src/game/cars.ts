@@ -1,5 +1,6 @@
 import { MeshBuilder, MeshData, MAT, hex } from '../engine/mesh';
 import { Vec3 } from '../engine/math';
+import { textRuns, textPixels } from './font';
 
 export interface CarSpec {
   id: string;
@@ -170,14 +171,62 @@ export function carBody(id: string): MeshData {
     b.box(s * 0.5, 0.45, id === 'brute' ? -2.42 : -2.3, 0.22, 0.14, 0.14, CHROME, MAT.METAL);
   });
   b.box(0, 0.34, -2.12, 1.55, 0.16, 0.4, TRIM);
-  b.box(0, 0.62, id === 'brute' ? -2.425 : -2.31, 0.52, 0.15, 0.03, hex('#d9dde5'));
   b.box(0, 0.32, 2.2, 1.65, 0.08, 0.36, TRIM);
+  details(b, id);
   return b.build();
+}
+
+const DETAIL: { [id: string]: { front: number; rear: number; w: number; wf: number; arch: number; belt: number; door: [number, number]; plateY: number } } = {
+  vortex: { front: 2.33, rear: -2.27, w: 1.0, wf: 0.9, arch: 0.55, belt: 0.92, door: [-0.95, 0.55], plateY: 0.62 },
+  apex: { front: 2.43, rear: -2.34, w: 1.07, wf: 0.95, arch: 0.56, belt: 0.88, door: [-1.0, 0.45], plateY: 0.6 },
+  brute: { front: 2.43, rear: -2.43, w: 1.04, wf: 0.97, arch: 0.6, belt: 1.02, door: [-1.0, 0.75], plateY: 0.66 },
+};
+
+/** Fine details that make the body read as a real car: wheel arches, door seams and handles, grille, lights, plates. */
+function details(b: MeshBuilder, id: string) {
+  const d = DETAIL[id], dark = hex('#0b0c10'), chrome = CHROME;
+  const both = (fn: (s: number) => void) => { fn(1); fn(-1); };
+  const front = d.front, rear = d.rear;
+  const axles = id === 'apex' ? [1.5, -1.38] : id === 'brute' ? [1.55, -1.45] : [1.45, -1.4];
+  both((s) => {
+    // Wheel arches: a dark disc on the side of the body behind each wheel.
+    for (const z of axles) b.discAt(s * (d.w - 0.015), 0.42, z, d.arch, 0.05, 18, dark);
+    // Door seams (front, rear and the sill) and handle.
+    const [dz0, dz1] = d.door;
+    for (const z of [dz0, dz1]) b.box(s * (d.w - 0.005), d.belt - 0.22, z, 0.015, 0.5, 0.018, dark);
+    b.box(s * (d.w - 0.005), 0.5, (dz0 + dz1) / 2, 0.015, 0.02, dz1 - dz0, dark);
+    b.box(s * (d.w + 0.01), d.belt - 0.02, dz0 + 0.18, 0.03, 0.04, 0.2, chrome, MAT.METAL);
+    // Side marker light and a chrome beltline strip under the windows.
+    b.box(s * (d.w - 0.005), d.belt - 0.12, (dz0 + dz1) / 2 + 0.05, 0.012, 0.025, (dz1 - dz0) * 0.95, chrome, MAT.METAL);
+    // Headlight: a dark housing, a bright lens and a daytime light strip; tail light with a dark surround.
+    b.box(s * d.wf * 0.62, 0.62, front + 0.005, 0.5, 0.2, 0.025, dark);
+    b.box(s * d.wf * 0.62, 0.62, front + 0.02, 0.4, 0.1, 0.02, hex('#fff6dc'), MAT.GLOW);
+    b.box(s * d.wf * 0.62, 0.5, front + 0.02, 0.38, 0.028, 0.02, hex('#bfe4ff'), MAT.GLOW);
+    b.box(s * d.wf * 0.58, 0.62, rear - 0.005, 0.62, 0.22, 0.025, dark);
+  });
+  // Grille with slats and a lower air intake.
+  b.box(0, 0.45, front + 0.003, 0.95, 0.2, 0.025, dark);
+  for (let i = 0; i < 4; i++) b.box(0, 0.4 + i * 0.045, front + 0.018, 0.9, 0.012, 0.02, hex('#2a2d36'), MAT.METAL);
+  b.box(0, 0.33, front - 0.02, 1.3, 0.1, 0.03, dark);
+  // Number plates with letters: "EGYPT" on top and the number below, front and rear.
+  for (const [z, dir] of [[rear - 0.012, -1], [front + 0.03, 1]] as [number, number][]) {
+    const pw = 0.62, ph = 0.2, y = d.plateY;
+    b.box(0, y, z, pw, ph, 0.012, hex('#f2f0e6'));
+    b.box(0, y + ph / 2 - 0.018, z + dir * 0.007, pw, 0.03, 0.006, hex('#1b4fbf'));
+    const text = '123 SLG';
+    const px = 0.0245, runs = textRuns(text), w = textPixels(text) * px;
+    for (const r of runs) b.box(dir * (-w / 2 + (r.u + r.len / 2) * px), y - 0.02 - r.v * px + 0.04, z + dir * 0.008, r.len * px, px * 0.9, 0.004, hex('#121318'));
+  }
 }
 
 function addWheel(b: MeshBuilder, spokes: boolean, rim: Vec3 = CHROME) {
   b.wheelDisc(0, 1, 0.76, 18, hex('#0d0e12'));
   b.wheelDisc(0, 0.66, 0.8, 14, hex('#23262e'), MAT.METAL);
+  if (spokes) {
+    // Brake disc and a coloured caliper seen between the spokes.
+    b.wheelDisc(0, 0.5, 0.5, 16, hex('#8a8f99'), MAT.METAL);
+    b.box(0, 0.4, 0.28, 0.24, 0.22, 0.3, hex('#d4202a'), MAT.METAL);
+  }
   if (spokes) {
     for (const x of [-0.42, 0.42]) {
       for (let i = 0; i < 5; i++) {
