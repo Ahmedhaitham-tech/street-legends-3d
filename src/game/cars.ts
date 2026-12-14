@@ -45,6 +45,77 @@ function loft(b: MeshBuilder, secs: Sec[], side: Vec3, sideMat: number, top: Vec
   b.quad([-bw0, b0, zb], [bw0, b0, zb], [bw1, b1, zb], [-bw1, b1, zb], side, sideMat);
 }
 
+/** Catmull-Rom smoothing of the cross sections so the silhouette flows instead of showing joints. */
+function smoothSecs(secs: Sec[], sub: number): Sec[] {
+  const out: Sec[] = [];
+  const at = (i: number) => secs[Math.max(0, Math.min(secs.length - 1, i))];
+  for (let i = 0; i < secs.length - 1; i++) {
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub, t2 = t * t, t3 = t2 * t;
+      const sec = [0, 0, 0, 0, 0] as number[];
+      for (let c = 0; c < 5; c++) {
+        const p0 = at(i - 1)[c], p1 = at(i)[c], p2 = at(i + 1)[c], p3 = at(i + 2)[c];
+        sec[c] = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+      }
+      out.push(sec as unknown as Sec);
+    }
+  }
+  out.push(secs[secs.length - 1]);
+  return out;
+}
+
+/**
+ * A smooth shaded body: rounded cross sections (a super-ellipse) lofted along the car with a normal at every
+ * vertex, so paint and glass catch the light like a real curved panel.
+ */
+function skin(b: MeshBuilder, secs: Sec[], color: Vec3, mat: number, round = 3.2, steps = 22, sub = 5) {
+  const S = smoothSecs(secs, sub);
+  const grid: Vec3[][] = S.map(([z, y0, y1, w0, w1]) => {
+    const row: Vec3[] = [];
+    const cy = (y0 + y1) / 2, hh = (y1 - y0) / 2, e = 2 / round;
+    for (let j = 0; j < steps; j++) {
+      const a = (j / steps) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      const ex = Math.sign(c) * Math.pow(Math.abs(c), e), ey = Math.sign(sn) * Math.pow(Math.abs(sn), e);
+      const w = w0 + (w1 - w0) * (ey + 1) / 2;
+      row.push([w * ex, cy + hh * ey, z]);
+    }
+    return row;
+  });
+  const n = grid.length;
+  const nor: Vec3[][] = grid.map((row, i) => row.map((p, j) => {
+    const a = grid[Math.min(n - 1, i + 1)][j], c = grid[Math.max(0, i - 1)][j];
+    const d = row[(j + 1) % steps], e = row[(j + steps - 1) % steps];
+    const tz = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], tp = [d[0] - e[0], d[1] - e[1], d[2] - e[2]];
+    let nx = tz[1] * tp[2] - tz[2] * tp[1], ny = tz[2] * tp[0] - tz[0] * tp[2], nz = tz[0] * tp[1] - tz[1] * tp[0];
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const [z, y0, y1] = S[i];
+    // Point the normal away from the middle of the section.
+    if (nx * p[0] + ny * (p[1] - (y0 + y1) / 2) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    return [nx, ny, nz] as Vec3;
+  }));
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = 0; j < steps; j++) {
+      const j2 = (j + 1) % steps;
+      // Wind the triangles so they face outwards.
+      const A = grid[i][j], B = grid[i + 1][j], C = grid[i + 1][j2], D = grid[i][j2];
+      const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+      const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+      const nn = nor[i][j];
+      if (fx * nn[0] + fy * nn[1] + fz * nn[2] >= 0) b.smoothQuad(A, B, C, D, nor[i][j], nor[i + 1][j], nor[i + 1][j2], nor[i][j2], color, mat);
+      else b.smoothQuad(D, C, B, A, nor[i][j2], nor[i + 1][j2], nor[i + 1][j], nor[i][j], color, mat);
+    }
+  }
+  // Flat end caps.
+  for (const [i, dir] of [[0, -1], [n - 1, 1]] as [number, number][]) {
+    const [z, y0, y1] = S[i], c: Vec3 = [0, (y0 + y1) / 2, z];
+    for (let j = 0; j < steps; j++) {
+      const a = grid[i][j], d = grid[i][(j + 1) % steps];
+      const nz = ((a[0] - c[0]) * (d[1] - c[1]) - (a[1] - c[1]) * (d[0] - c[0]));
+      if (nz * dir > 0) b.tri(c, a, d, color, mat); else b.tri(c, d, a, color, mat);
+    }
+  }
+}
+
 const WHITE: Vec3 = [1, 1, 1];
 const GLASS = hex('#14233a');
 const TRIM = hex('#15161b');
@@ -57,8 +128,8 @@ export function carBody(id: string): MeshData {
   const b = new MeshBuilder();
   const mirror = (fn: (s: number) => void) => { fn(1); fn(-1); };
   if (id === 'apex') {
-    loft(b, [[-2.3, 0.42, 0.86, 0.9, 0.84], [-1.9, 0.3, 0.98, 1.08, 0.96], [-0.9, 0.26, 0.92, 1.06, 0.9], [0.2, 0.26, 0.76, 0.98, 0.84], [1.35, 0.26, 0.74, 1.06, 0.88], [2.05, 0.28, 0.54, 0.98, 0.76], [2.42, 0.28, 0.4, 0.78, 0.62]], WHITE, MAT.PAINT);
-    loft(b, [[-1.5, 0.9, 0.98, 0.66, 0.56], [-0.55, 0.86, 1.28, 0.78, 0.54], [0.25, 0.76, 1.27, 0.8, 0.54], [1.15, 0.7, 0.76, 0.74, 0.68]], GLASS, MAT.GLASS);
+    skin(b, [[-2.3, 0.42, 0.86, 0.9, 0.84], [-1.9, 0.3, 0.98, 1.08, 0.96], [-0.9, 0.26, 0.92, 1.06, 0.9], [0.2, 0.26, 0.76, 0.98, 0.84], [1.35, 0.26, 0.74, 1.06, 0.88], [2.05, 0.28, 0.54, 0.98, 0.76], [2.42, 0.28, 0.4, 0.78, 0.62]], WHITE, MAT.PAINT, 3.4);
+    skin(b, [[-1.5, 0.9, 0.98, 0.66, 0.56], [-0.55, 0.86, 1.28, 0.78, 0.54], [0.25, 0.76, 1.27, 0.8, 0.54], [1.15, 0.7, 0.76, 0.74, 0.68]], GLASS, MAT.GLASS, 2.6, 16, 4);
     loft(b, [[-0.65, 1.27, 1.31, 0.56, 0.52], [0.25, 1.265, 1.305, 0.56, 0.52]], WHITE, MAT.PAINT);
     mirror((s) => {
       b.box(s * 1.04, 0.62, -0.75, 0.1, 0.34, 0.8, TRIM);
@@ -68,8 +139,8 @@ export function carBody(id: string): MeshData {
     });
     b.box(0, 1.31, -2.08, 2.1, 0.08, 0.48, TRIM, MAT.METAL);
   } else if (id === 'brute') {
-    loft(b, [[-2.4, 0.5, 1.02, 0.96, 0.9], [-2.0, 0.36, 1.08, 1.04, 0.96], [0.7, 0.36, 1.0, 1.03, 0.95], [1.9, 0.36, 0.95, 1.05, 0.95], [2.42, 0.42, 0.82, 0.98, 0.9]], WHITE, MAT.PAINT);
-    loft(b, [[-1.55, 1.04, 1.1, 0.88, 0.8], [-1.0, 1.04, 1.58, 0.88, 0.68], [0.25, 1.0, 1.58, 0.88, 0.68], [0.85, 0.98, 1.02, 0.86, 0.82]], GLASS, MAT.GLASS);
+    skin(b, [[-2.4, 0.5, 1.02, 0.96, 0.9], [-2.0, 0.36, 1.08, 1.04, 0.96], [0.7, 0.36, 1.0, 1.03, 0.95], [1.9, 0.36, 0.95, 1.05, 0.95], [2.42, 0.42, 0.82, 0.98, 0.9]], WHITE, MAT.PAINT, 3.6, 22, 6);
+    skin(b, [[-1.55, 1.04, 1.1, 0.88, 0.8], [-1.0, 1.04, 1.58, 0.88, 0.68], [0.25, 1.0, 1.58, 0.88, 0.68], [0.85, 0.98, 1.02, 0.86, 0.82]], GLASS, MAT.GLASS, 3.0, 16, 4);
     loft(b, [[-1.05, 1.575, 1.63, 0.7, 0.66], [0.3, 1.575, 1.63, 0.7, 0.66]], WHITE, MAT.PAINT);
     loft(b, [[0.9, 0.99, 1.14, 0.42, 0.34], [1.75, 0.95, 1.1, 0.42, 0.34]], TRIM, MAT.METAL);
     mirror((s) => {
@@ -81,8 +152,8 @@ export function carBody(id: string): MeshData {
     b.box(0, 0.66, 2.44, 0.82, 0.22, 0.05, TRIM, MAT.METAL);
     b.box(0, 1.17, -2.3, 1.9, 0.12, 0.26, WHITE, MAT.PAINT);
   } else {
-    loft(b, [[-2.25, 0.46, 0.9, 0.86, 0.8], [-1.85, 0.32, 1.02, 1.02, 0.9], [-0.8, 0.3, 0.94, 0.99, 0.88], [0.75, 0.3, 0.88, 0.97, 0.86], [1.55, 0.3, 0.82, 1.01, 0.86], [2.1, 0.32, 0.68, 0.94, 0.76], [2.32, 0.36, 0.55, 0.76, 0.62]], WHITE, MAT.PAINT);
-    loft(b, [[-1.55, 0.94, 1.0, 0.78, 0.72], [-0.75, 0.92, 1.43, 0.82, 0.6], [0.2, 0.9, 1.45, 0.82, 0.6], [1.05, 0.84, 0.9, 0.8, 0.74]], GLASS, MAT.GLASS);
+    skin(b, [[-2.25, 0.46, 0.9, 0.86, 0.8], [-1.85, 0.32, 1.02, 1.02, 0.9], [-0.8, 0.3, 0.94, 0.99, 0.88], [0.75, 0.3, 0.88, 0.97, 0.86], [1.55, 0.3, 0.82, 1.01, 0.86], [2.1, 0.32, 0.68, 0.94, 0.76], [2.32, 0.36, 0.55, 0.76, 0.62]], WHITE, MAT.PAINT, 3.4);
+    skin(b, [[-1.55, 0.94, 1.0, 0.78, 0.72], [-0.75, 0.92, 1.43, 0.82, 0.6], [0.2, 0.9, 1.45, 0.82, 0.6], [1.05, 0.84, 0.9, 0.8, 0.74]], GLASS, MAT.GLASS, 2.8, 16, 4);
     loft(b, [[-0.82, 1.43, 1.48, 0.62, 0.57], [0.22, 1.445, 1.495, 0.62, 0.57]], WHITE, MAT.PAINT);
     mirror((s) => {
       b.box(s * 0.62, 0.66, 2.22, 0.34, 0.12, 0.14, HEAD, MAT.GLOW);

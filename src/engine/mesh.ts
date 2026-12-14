@@ -71,6 +71,24 @@ export class MeshBuilder {
     this.vert(c, n, color, mat);
   }
 
+  /** Quad with its own normal at each corner, for smooth curved surfaces. */
+  smoothQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, na: Vec3, nb: Vec3, nc: Vec3, nd: Vec3, color: Vec3, mat: number = MAT.MATTE) {
+    this.vert(a, na, color, mat); this.vert(b, nb, color, mat); this.vert(c, nc, color, mat);
+    this.vert(a, na, color, mat); this.vert(c, nc, color, mat); this.vert(d, nd, color, mat);
+  }
+
+  /** A disc or short cylinder whose axis is X, centred anywhere. */
+  discAt(cx: number, cy: number, cz: number, r: number, width: number, sides: number, color: Vec3, mat: number = MAT.MATTE) {
+    const x0 = cx - width / 2, x1 = cx + width / 2;
+    for (let i = 0; i < sides; i++) {
+      const a0 = (i / sides) * Math.PI * 2, a1 = ((i + 1) / sides) * Math.PI * 2;
+      const ay = cy + Math.sin(a0) * r, az = cz + Math.cos(a0) * r, by = cy + Math.sin(a1) * r, bz = cz + Math.cos(a1) * r;
+      this.quad([x0, ay, az], [x1, ay, az], [x1, by, bz], [x0, by, bz], color, mat);
+      this.tri([x1, cy, cz], [x1, by, bz], [x1, ay, az], color, mat);
+      this.tri([x0, cy, cz], [x0, ay, az], [x0, by, bz], color, mat);
+    }
+  }
+
   quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: Vec3, mat: number = MAT.MATTE) {
     this.tri(a, b, c, color, mat);
     this.tri(a, c, d, color, mat);
