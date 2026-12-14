@@ -436,8 +436,75 @@ function building(b: MeshBuilder, world: World, box: Box, r: () => number, door:
   } else {
     for (let i = 0; i < 3; i++) b.box(cx + (r() - 0.5) * w * 0.6, h + 1.1, cz + (r() - 0.5) * d * 0.6, 1 + r() * 2, 1.2, 1 + r() * 2, trim);
   }
+  decorate(b, box, solidFrom, wall, trim, sc.outer, !!door);
   if (!door) world.colliders.addBox(box);
   world.buildings.push(box);
+}
+
+/**
+ * Real-building details: corner columns, belt courses, a parapet, balconies and window air-conditioners on the
+ * street faces, and equipment on the roof. Uses its own random stream so the city layout stays the same.
+ */
+function decorate(b: MeshBuilder, box: Box, solidFrom: number, wall: Vec3, trim: Vec3, outer: number[], hasDoor: boolean) {
+  const { x0, z0, x1, z1, h } = box;
+  const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const er = rng(9000 + Math.abs(Math.floor(x0 * 31 + z0 * 57)) % 90000);
+  const lite: Vec3 = [Math.min(1, wall[0] * 1.15 + 0.04), Math.min(1, wall[1] * 1.15 + 0.04), Math.min(1, wall[2] * 1.15 + 0.04)];
+  const mid = (solidFrom + h) / 2, tall = h - solidFrom;
+  // Corner columns and belt courses.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(cx + sx * w / 2, mid, cz + sz * d / 2, 0.8, tall, 0.8, lite);
+  for (let y = solidFrom + 12; y < h - 3; y += 12.8) b.box(cx, y, cz, w + 0.3, 0.32, d + 0.3, lite);
+  // Parapet around the roof edge.
+  const py = h + 1.25, pc = trim;
+  b.box(cx, py, z0 - 0.05, w + 0.3, 0.8, 0.3, pc); b.box(cx, py, z1 + 0.05, w + 0.3, 0.8, 0.3, pc);
+  b.box(x0 - 0.05, py, cz, 0.3, 0.8, d + 0.3, pc); b.box(x1 + 0.05, py, cz, 0.3, 0.8, d + 0.3, pc);
+  // Roof equipment.
+  const grey: Vec3 = [0.55, 0.57, 0.6], dark: Vec3 = [0.13, 0.14, 0.16];
+  const rx = () => cx + (er() - 0.5) * (w - 4), rz = () => cz + (er() - 0.5) * (d - 4);
+  for (let i = 0, n = 2 + Math.floor(er() * 3); i < n; i++) {
+    const ax = rx(), az = rz();
+    b.box(ax, h + 1.75, az, 1.9, 1.1, 1.3, grey);
+    b.box(ax, h + 2.33, az, 1.3, 0.08, 0.9, dark);
+  }
+  if (er() < 0.5) {
+    const tx = rx(), tz = rz();
+    for (const lx of [-0.9, 0.9]) for (const lz of [-0.9, 0.9]) b.box(tx + lx, h + 2.1, tz + lz, 0.12, 1.8, 0.12, dark);
+    b.cylinder(tx, h + 3.0, tz, 1.5, 1.5, 2.6, 10, [0.52, 0.38, 0.27]);
+    b.cylinder(tx, h + 5.6, tz, 1.55, 0.2, 0.7, 10, [0.34, 0.27, 0.22]);
+  }
+  if (er() < 0.55) { const sx = rx(), sz = rz(); b.box(sx, h + 2.3, sz, 3, 2.2, 3, trim); b.box(sx, h + 1.9, sz - 1.52, 0.9, 1.4, 0.06, dark); }
+  if (er() < 0.4) { const sx = rx(), sz = rz(); b.box(sx, h + 2.2, sz, 1.5, 0.12, 1.5, [0.85, 0.86, 0.88]); b.box(sx, h + 1.6, sz, 0.12, 1.1, 0.12, dark); }
+  // Balconies and air-conditioners on the street faces of low and mid buildings.
+  if (h > 40) return;
+  const faces = outer.slice(0, 1);
+  let used = 0;
+  for (const face of faces) {
+    const [nx, nz] = NORMALS[face], alongX = face < 2;
+    const lo = (alongX ? x0 : z0) + 1.6, hi = (alongX ? x1 : z1) - 1.6;
+    const edge = alongX ? (nz > 0 ? z1 : z0) : (nx > 0 ? x1 : x0);
+    const put = (u: number, y: number, out: number, along: number, hh: number, depth: number, color: Vec3, mat: number = MAT.MATTE) => {
+      const o = edge + (alongX ? nz : nx) * out;
+      if (alongX) b.box(u, y, o, along, hh, depth, color, mat); else b.box(o, y, u, depth, hh, along, color, mat);
+    };
+    for (let n = Math.ceil(lo / 2.6 - 0.5); (n + 0.5) * 2.6 < hi; n++) {
+      const u = (n + 0.5) * 2.6;
+      for (let k = 1; 4.6 + 3.2 * k + 0.7 < h - 3.5 && used < 14; k++) {
+        const y = 4.6 + 3.2 * k + 0.7;
+        if (n % 2 === 0 && k % 2 === 1) {
+          used++;
+          put(u, y - 0.06, 0.55, 2.2, 0.12, 1.1, [0.72, 0.7, 0.66]);
+          put(u, y + 0.5, 1.07, 2.2, 0.9, 0.05, [0.16, 0.28, 0.4], MAT.GLASS);
+          put(u, y + 0.97, 1.07, 2.25, 0.06, 0.09, dark);
+          put(u - 1.07, y + 0.5, 0.55, 0.05, 0.9, 1.1, dark);
+          put(u + 1.07, y + 0.5, 0.55, 0.05, 0.9, 1.1, dark);
+        } else if (er() < 0.04) {
+          used++;
+          put(u, y - 0.4, 0.22, 0.85, 0.55, 0.45, [0.85, 0.86, 0.88]);
+          put(u, y - 0.4, 0.46, 0.6, 0.38, 0.04, dark);
+        }
+      }
+    }
+  }
 }
 
 /** Blocks that hold a petrol station instead of buildings. */

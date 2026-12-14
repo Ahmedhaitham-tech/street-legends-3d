@@ -35,6 +35,8 @@ export interface Frame {
   glow: DrawItem[];
   /** See-through parts (car windows), blended normally after everything solid. */
   glass?: DrawItem[];
+  /** Unit vector towards the sun. Omitted: the golden-hour default. */
+  sun?: Vec3;
 }
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -58,19 +60,30 @@ void main(){
   gl_Position = uViewProj * w;
 }`;
 
-const SUN = 'vec3(0.50, 0.56, 0.36)';
 
 const SKY_FN = `
-const vec3 SUN_DIR = normalize(${SUN});
+uniform vec3 uSunDir;
+#define SUN_DIR uSunDir
 vec3 skyColor(vec3 d){
+  float sh = uSunDir.y;
   float h = clamp(d.y, 0.0, 1.0);
-  vec3 horizon = vec3(0.98, 0.62, 0.44);
-  vec3 mid = vec3(0.50, 0.55, 0.76);
-  vec3 top = vec3(0.13, 0.22, 0.47);
-  vec3 c = mix(horizon, mid, smoothstep(0.0, 0.22, h));
-  c = mix(c, top, smoothstep(0.18, 0.75, h));
+  float kd = smoothstep(0.30, 0.75, sh);
+  float kg = smoothstep(-0.16, 0.06, sh);
+  vec3 H = mix(mix(vec3(0.07, 0.08, 0.16), vec3(0.98, 0.62, 0.44), kg), vec3(0.74, 0.84, 0.95), kd);
+  vec3 M = mix(mix(vec3(0.035, 0.045, 0.11), vec3(0.50, 0.55, 0.76), kg), vec3(0.38, 0.58, 0.92), kd);
+  vec3 T = mix(mix(vec3(0.012, 0.018, 0.06), vec3(0.13, 0.22, 0.47), kg), vec3(0.14, 0.33, 0.74), kd);
+  vec3 c = mix(H, M, smoothstep(0.0, 0.22, h));
+  c = mix(c, T, smoothstep(0.18, 0.75, h));
   float s = max(dot(d, SUN_DIR), 0.0);
-  c += vec3(1.0, 0.62, 0.30) * (pow(s, 8.0) * 0.28 + pow(s, 90.0) * 0.4);
+  float up = smoothstep(-0.12, 0.05, sh);
+  vec3 sunC = mix(vec3(1.0, 0.42, 0.18), vec3(1.0, 0.85, 0.6), kd);
+  c += sunC * (pow(s, 8.0) * 0.28 + pow(s, 90.0) * 0.4) * up;
+  // Sunset and dusk: a red and violet band on the horizon, strongest on the sun's side.
+  float tw = smoothstep(-0.22, 0.0, sh) * (1.0 - smoothstep(0.0, 0.32, sh));
+  vec2 hs = normalize(SUN_DIR.xz + 0.0001), hd = normalize(d.xz + 0.0001);
+  float side = pow(max(dot(hs, hd), 0.0), 2.0);
+  float band = (1.0 - smoothstep(0.0, 0.28, h));
+  c += (vec3(0.62, 0.16, 0.08) * side + vec3(0.22, 0.08, 0.26) * (1.0 - side)) * band * tw;
   return c;
 }`;
 
@@ -102,22 +115,51 @@ float shadowFactor(float ndl){
 void main(){
   vec3 n = normalize(vNormal);
   vec3 base = vColor;
+  float sh0 = uSunDir.y;
+  float kd = smoothstep(0.30, 0.75, sh0);
+  float kg = smoothstep(-0.16, 0.06, sh0);
+  float night = 1.0 - smoothstep(-0.14, 0.08, sh0);
   vec3 view = normalize(uCamPos - vPos);
   float spec = 0.0, gloss = 0.0;
   vec3 emit = vec3(0.0);
   if (vMat == 1) { emit = base * uTint; base = vec3(0.0); }
   else if (vMat == 2 && abs(n.y) < 0.5) {
     float u = abs(n.x) > 0.5 ? vPos.z : vPos.x;
+    float distc = length(uCamPos - vPos);
     vec2 cell = vec2(u / 2.6, (vPos.y - 4.6) / 3.2);
     vec2 f = fract(cell);
-    float inWin = step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.82) * step(4.6, vPos.y);
+    float above = step(4.6, vPos.y);
+    float inWin = step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.82) * above;
     float r = hash(floor(cell) + floor(vec2(abs(n.x) > 0.5 ? vPos.x : vPos.z) / 7.0));
+    float nearF = clamp(1.0 - distc / 70.0, 0.0, 1.0);
+    vec3 wall = base;
+    // Brickwork, floor slab edges, weathering and grime on the wall.
+    float row = floor(vPos.y * 6.0);
+    float bc = u * 3.3 + mod(row, 2.0) * 0.5;
+    float mortar = max(step(fract(vPos.y * 6.0), 0.1), step(fract(bc), 0.06));
+    wall *= 1.0 + (hash(vec2(floor(bc), row)) - 0.5) * 0.10 * nearF - mortar * 0.10 * nearF;
+    float slab = (step(f.y, 0.07) + step(0.93, f.y)) * above;
+    wall *= 1.0 - slab * 0.16;
+    float sill = step(0.17, f.y) * step(f.y, 0.22) * step(0.13, f.x) * step(f.x, 0.87) * above;
+    wall *= 1.0 + sill * 0.28;
+    float streak = step(0.72, hash(vec2(floor(u * 4.0), 3.0)));
+    wall *= 1.0 - 0.11 * streak * hash(vec2(floor(u * 4.0), floor(vPos.y / 9.0)));
+    wall *= 1.0 - 0.24 * smoothstep(12.0, 0.0, vPos.y) * (0.55 + 0.45 * hash(vec2(floor(u * 2.0), 7.0)));
+    // Window glass reflects the sky, with a darker frame and a middle bar.
     vec3 refl = skyColor(reflect(-view, n));
-    vec3 glass = mix(vec3(0.05, 0.08, 0.14), refl, 0.32);
-    float lit = step(0.74, r) * inWin;
-    float fade = clamp(1.0 - (length(uCamPos - vPos) - 170.0) / 160.0, 0.0, 1.0);
-    base = mix(mix(base, glass, 0.36), mix(base, glass, inWin), fade);
-    emit = mix(vec3(1.0, 0.72, 0.38), vec3(0.65, 0.85, 1.0), step(0.93, r)) * lit * 0.62 * fade;
+    float fres = pow(1.0 - max(dot(n, view), 0.0), 3.0);
+    vec3 glass = mix(vec3(0.05, 0.08, 0.14), refl, 0.30 + 0.45 * fres);
+    float frame = inWin * (1.0 - step(0.20, f.x) * step(f.x, 0.80) * step(0.26, f.y) * step(f.y, 0.78));
+    float bar = inWin * step(abs(f.x - 0.5), 0.022);
+    glass = mix(glass, vec3(0.10, 0.10, 0.12), max(frame, bar) * 0.9);
+    float litThr = mix(0.76, 0.34, night);
+    float lit = step(litThr, r) * inWin;
+    float fade = clamp(1.0 - (distc - 170.0) / 160.0, 0.0, 1.0);
+    base = mix(mix(wall, glass, 0.36), mix(wall, glass, inWin), fade);
+    float on = mix(0.22, 1.0, 1.0 - kd) * (0.8 + 0.5 * night);
+    vec3 lamp = mix(vec3(1.0, 0.72, 0.38), vec3(0.65, 0.85, 1.0), step(0.93, r));
+    emit = lamp * lit * (1.0 - max(frame, bar) * 0.8) * 0.62 * on * fade;
+    gloss = inWin * fade * 0.30 * (1.0 - lit * 0.7); spec = 80.0;
   }
   else if (vMat == 3) { base *= uTint; spec = 90.0; gloss = 0.30; }
   else if (vMat == 4) { spec = 120.0; gloss = 0.45; }
@@ -138,8 +180,13 @@ void main(){
   }
   float ndl = max(dot(n, SUN_DIR), 0.0);
   float sh = ndl > 0.0 ? shadowFactor(ndl) : 1.0;
-  vec3 ambient = mix(vec3(0.34, 0.28, 0.30), vec3(0.44, 0.50, 0.70), n.y * 0.5 + 0.5);
-  vec3 sun = vec3(1.16, 0.88, 0.62) * ndl * sh;
+  float hy = n.y * 0.5 + 0.5;
+  vec3 ambient = mix(mix(mix(vec3(0.05, 0.055, 0.10), vec3(0.09, 0.12, 0.24), hy),
+                         mix(vec3(0.34, 0.28, 0.30), vec3(0.44, 0.50, 0.70), hy), kg),
+                     mix(vec3(0.42, 0.42, 0.44), vec3(0.58, 0.68, 0.88), hy), kd);
+  vec3 sunCol = mix(vec3(1.16, 0.88, 0.62), vec3(1.10, 1.02, 0.92), kd) * smoothstep(-0.02, 0.14, sh0);
+  vec3 moonDir = normalize(vec3(-SUN_DIR.x, max(-SUN_DIR.y, 0.3), -SUN_DIR.z));
+  vec3 sun = sunCol * ndl * sh + vec3(0.10, 0.15, 0.32) * night * max(dot(n, moonDir), 0.0);
   if (uStudio > 0.5) {
     ambient = mix(vec3(0.16, 0.14, 0.20), vec3(0.52, 0.56, 0.70), n.y * 0.5 + 0.5);
     sun = vec3(0.85, 0.82, 0.80) * ndl * sh + vec3(0.12, 0.45, 0.75) * pow(max(dot(n, normalize(vec3(-0.8, 0.3, -0.5))), 0.0), 2.0)
@@ -151,7 +198,7 @@ void main(){
     float fres = pow(1.0 - max(dot(n, view), 0.0), 3.0);
     vec3 env = uStudio > 0.5 ? mix(vec3(0.03, 0.03, 0.06), vec3(0.75, 0.82, 1.0), smoothstep(0.25, 0.95, r.y)) : skyColor(r);
     col = mix(col, env, gloss * (0.12 + fres * 0.75));
-    col += vec3(1.0, 0.85, 0.65) * pow(max(dot(r, SUN_DIR), 0.0), spec) * gloss * 1.8 * sh;
+    col += sunCol * pow(max(dot(r, SUN_DIR), 0.0), spec) * gloss * 1.8 * sh;
   }
   float dist = length(uCamPos - vPos);
   if (uStudio > 0.5) {
@@ -199,13 +246,27 @@ void main(){
     return;
   }
   vec3 c = skyColor(d);
+  float nightS = 1.0 - smoothstep(-0.14, 0.08, uSunDir.y);
+  if (nightS > 0.01 && d.y > 0.0) {
+    vec2 sp = d.xz / (d.y + 0.35) * 90.0;
+    vec2 id = floor(sp);
+    float tw = 0.6 + 0.4 * sin(uTime * 2.0 + hash(id) * 40.0);
+    float star = step(0.985, hash(id)) * smoothstep(0.5, 0.0, length(fract(sp) - 0.5)) * tw;
+    c += vec3(0.9, 0.95, 1.0) * star * nightS * smoothstep(0.0, 0.2, d.y);
+    vec3 md = normalize(vec3(-uSunDir.x, max(-uSunDir.y, 0.3), -uSunDir.z));
+    float mdot = dot(d, md);
+    c += vec3(0.85, 0.9, 1.0) * smoothstep(0.9988, 0.9993, mdot) * nightS;
+    c += vec3(0.10, 0.14, 0.24) * pow(max(mdot, 0.0), 40.0) * nightS;
+  }
   if (d.y > 0.02) {
     vec2 uv = d.xz / (d.y + 0.18) * 1.6 + vec2(uTime * 0.006, 0.0);
     float n = noise(uv) * 0.55 + noise(uv * 2.3) * 0.3 + noise(uv * 5.1) * 0.15;
     float cloud = smoothstep(0.52, 0.82, n) * smoothstep(0.02, 0.2, d.y);
-    c = mix(c, vec3(1.0, 0.72, 0.62), cloud * 0.55);
+    vec3 cc = mix(vec3(0.95, 0.97, 1.0), vec3(1.0, 0.72, 0.62), smoothstep(0.30, 0.0, uSunDir.y));
+    cc = mix(cc, vec3(0.10, 0.12, 0.2), nightS);
+    c = mix(c, cc, cloud * 0.55);
   }
-  c += vec3(1.0, 0.86, 0.62) * smoothstep(0.9993, 0.9997, dot(d, SUN_DIR));
+  c += vec3(1.0, 0.86, 0.62) * smoothstep(0.9993, 0.9997, dot(d, SUN_DIR)) * smoothstep(-0.05, 0.03, uSunDir.y);
   outColor = vec4(c, 1.0);
 }`;
 
@@ -225,6 +286,7 @@ export class Renderer {
   private viewProj = mat4();
   private invViewProj = mat4();
   private lightProj = mat4();
+  private sun: Vec3 = [0.5 / 0.8, 0.56 / 0.8, 0.36 / 0.8];
   private lightView = mat4();
   private lightVP = mat4();
   private ident = identity(mat4());
@@ -367,8 +429,10 @@ export class Renderer {
     const shadows = this.shadowSize > 0;
     const half = f.studio ? 9 : 72;
     const texel = (half * 2) / Math.max(this.shadowSize, 1);
-    const sl = Math.hypot(0.5, 0.56, 0.36);
-    const sx = 0.5 / sl, sy = 0.56 / sl, sz = 0.36 / sl;
+    this.sun = f.sun ?? [0.5 / 0.8, 0.56 / 0.8, 0.36 / 0.8];
+    // Shadows follow the sun but never lie flatter than a low evening sun.
+    const sy0 = Math.max(this.sun[1], 0.2), sl = Math.hypot(this.sun[0], sy0, this.sun[2]);
+    const sx = this.sun[0] / sl, sy = sy0 / sl, sz = this.sun[2] / sl;
     lookAt(this.lightView, [sx * 160, sy * 160, sz * 160], [0, 0, 0]);
     const v = this.lightView;
     const lx = v[0] * f.focus[0] + v[4] * f.focus[1] + v[8] * f.focus[2] + v[12];
@@ -423,6 +487,7 @@ export class Renderer {
     gl.uniformMatrix4fv(this.u(this.main, 'uViewProj'), false, this.viewProj);
     gl.uniformMatrix4fv(this.u(this.main, 'uLightVP'), false, this.lightVP);
     gl.uniform3fv(this.u(this.main, 'uCamPos'), f.eye);
+    gl.uniform3fv(this.u(this.main, 'uSunDir'), this.sun);
     gl.uniform1f(this.u(this.main, 'uBrake'), f.brake);
     gl.uniform1f(this.u(this.main, 'uStudio'), f.studio ? 1 : 0);
     gl.uniform1f(this.u(this.main, 'uShadows'), shadows ? 1 : 0);
@@ -454,6 +519,7 @@ export class Renderer {
     gl.useProgram(this.sky);
     gl.uniformMatrix4fv(this.u(this.sky, 'uInvViewProj'), false, this.invViewProj);
     gl.uniform1f(this.u(this.sky, 'uTime'), f.time);
+    gl.uniform3fv(this.u(this.sky, 'uSunDir'), this.sun);
     gl.uniform1f(this.u(this.sky, 'uStudio'), f.studio ? 1 : 0);
     gl.bindVertexArray(this.skyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

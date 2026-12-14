@@ -1,0 +1,38 @@
+// Day cycle: node tests/time-browser.cjs <screenshot-dir>
+const { chromium } = require('playwright');
+const path = require('path');
+const out = process.argv[2] || '.';
+const FILE = 'file://' + path.join(__dirname, '..', 'dist', 'street-legends-3d.html');
+let pass = 0, fail = 0;
+const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? '  ' + x : '')); };
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const seed = JSON.stringify({ settings: { quality: 'low', traffic: 'off', people: 'off', steering: 'buttons', police: false, mirrors: 'off' } });
+  const p = await (await b.newContext({ viewport: { width: 1000, height: 560 } })).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.addInitScript((s) => { if (!localStorage.getItem('street-legends-3d.v1')) localStorage.setItem('street-legends-3d.v1', s); }, seed);
+  await p.goto(FILE); await p.waitForSelector('#play'); await p.waitForFunction(() => !!window.__game);
+  await p.click('#play'); await p.waitForSelector('.hud'); await p.waitForTimeout(1000);
+  const g = (f, a) => p.evaluate(f, a);
+  const c0 = await g(() => window.__game.clock);
+  ok('starts in the late afternoon', c0 > 15.5 && c0 < 17.5, c0.toFixed(2));
+  await p.waitForTimeout(3000);
+  ok('time moves on in cycle mode', (await g(() => window.__game.clock)) > c0);
+  await p.keyboard.press('t'); await p.waitForTimeout(300);
+  ok('T switches to sunset and freezes the time', (await g(() => window.__game.timeMode)) === 'sunset' && Math.abs((await g(() => window.__game.clock)) - 17.9) < 0.05);
+  const c1 = await g(() => window.__game.clock); await p.waitForTimeout(1500);
+  ok('the frozen time does not move', Math.abs((await g(() => window.__game.clock)) - c1) < 1e-6);
+  await p.keyboard.press('t'); await p.waitForTimeout(200);
+  ok('then day', (await g(() => window.__game.timeMode)) === 'day' && (await g(() => window.__game.sunDir()[1])) > 0.9);
+  await p.keyboard.press('t'); await p.waitForTimeout(200);
+  ok('then night: the sun is below the horizon', (await g(() => window.__game.timeMode)) === 'night' && (await g(() => window.__game.sunDir()[1])) < -0.2);
+  await p.keyboard.press('t'); await p.waitForTimeout(200);
+  ok('and back to the cycle', (await g(() => window.__game.timeMode)) === 'cycle');
+  await g(() => { window.__game.clock = 17.2; });
+  await p.waitForTimeout(3000);
+  ok('the sun sets by itself', (await g(() => window.__game.clock)) > 17.2);
+  const gone = errs.filter((e) => !/GPU stall/.test(e));
+  ok('no script errors', gone.length === 0, gone.join(' | '));
+  console.log(`\ntime-browser: ${pass} passed, ${fail} failed`);
+  await b.close(); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('CRASH', e); process.exit(1); });

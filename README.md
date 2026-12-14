@@ -115,3 +115,11 @@ Every shop and garage you can walk into has its own look, built in `src/game/fur
 - Consequences: 150 EGP damages (or all your cash if you have less), nitro emptied, police attention if police are on, and the nearby attendants run away for 45 seconds.
 - A gentle touch does nothing. Pumps stay burnt for the rest of the session.
 - Test: `tests/blast-browser.cjs`.
+
+## Day, sunset and night; more realistic buildings
+
+- **Time of day:** the sun moves across the sky. The game starts in the late afternoon, the sun sets about 80 seconds later, then dusk, night (stars, moon, lit windows, headlights) and sunrise. Nights pass faster than days. Press **T** to switch: cycle, sunset (frozen), day, night.
+- **Windows:** frames and a middle bar, sills, floor-slab lines, reflections of the sky (with sun glints at sunset), more lit windows at night.
+- **Walls:** brickwork near the camera, grime at street level and streaks.
+- **Geometry:** corner columns, belt courses, parapets, balconies with glass rails, window air-conditioners, rooftop units, water tanks and stair blocks. Balconies and units use their own random stream, so the city layout and doors did not change.
+- Test: `tests/time-browser.cjs`.

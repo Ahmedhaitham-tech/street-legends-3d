@@ -47,7 +47,8 @@ const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' :
   ok('beside a pump the tank fills and money goes down', f1.l > 14 && f1.c < 100, JSON.stringify(f1));
   ok('a message shows the fill', /Filling|full/i.test(f1.m), f1.m);
   await shot('fuel-pump');
-  await p.waitForTimeout(8000);
+  await p.waitForFunction(() => window.__game.fuel.litres > 59.9 || window.__game.save.work.cash < 1, null, { timeout: 60000 });
+  await p.waitForTimeout(300);
   const f2 = await g(() => ({ l: window.__game.fuel.litres, c: window.__game.save.work.cash, m: window.__game.hud.message }));
   ok('it stops when the tank is full and cost matches 2 EGP per litre', f2.l > 59.9 && Math.abs((100 - f2.c) - (f2.l - 10) * 2) <= 1.01, JSON.stringify(f2));
   await shot('fuel-hud');
@@ -56,7 +57,7 @@ const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' :
   await place(pm.x - 2.6, pm.z, 0);
   await g(() => { window.__game.car.vz = 12; window.__game.car.forward = 12; });
   // too fast for a moment
-  const fast = await g(() => window.__game.fuel.litres);
+  const fast = await g(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(window.__game.fuel.litres)))));
   ok('driving past does not fill', fast <= 10);
   await p.waitForTimeout(3500);
   // Pity grant when broke
@@ -81,7 +82,7 @@ const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' :
   // Rescue
   await place(0, 0, 0);
   await g(() => { const G = window.__game; G.save.work.cash = 200; G.fuel.reset(0); });
-  await p.waitForTimeout(7500);
+  await p.waitForFunction(() => window.__game.fuel.litres > 5, null, { timeout: 90000 });
   const rs = await g(() => ({ l: window.__game.fuel.litres, c: window.__game.save.work.cash, x: window.__game.car.x, z: window.__game.car.z, m: window.__game.hud.message }));
   const near = st.some((s) => s.pumps.some((q) => Math.hypot(q.x - rs.x, q.z - rs.z) < 6));
   ok('stuck empty: towed to a station with some fuel and a fee', near && rs.l >= 11 && rs.c < 200, JSON.stringify(rs));

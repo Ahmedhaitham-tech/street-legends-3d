@@ -74,6 +74,22 @@ export class Game {
     kmh: 0, rpm: 900, gear: 1, nitro: 100, boosting: false, timeLeft: 0, hasTimer: false, objective: '', detail: '', progress: 0,
     countdown: '', message: '', messageT: 0, manual: false, camera: CAMERA_MODES[0], onFoot: false, wanted: 0, spotted: false, bust: 0, offer: '', offerLeft: 0, mirrors: 0, fuel: 100, fuelL: TANK, fuelOn: false,
   };
+  /** Time of day in hours. The sun rises at 6 and sets at 18. */
+  clock = 16;
+  timeMode: 'cycle' | 'sunset' | 'day' | 'night' = 'cycle';
+  /** Unit vector towards the sun for the current time. */
+  sunDir(): [number, number, number] {
+    const a = ((this.clock - 6) / 12) * Math.PI;
+    const x = -Math.cos(a) * 0.85, y = Math.sin(a), z = 0.42;
+    const l = Math.hypot(x, y, z);
+    return [x / l, y / l, z / l];
+  }
+  private updateClock(dt: number) {
+    if (this.timeMode !== 'cycle') return;
+    const sy = Math.sin(((this.clock - 6) / 12) * Math.PI);
+    // About 40 seconds an hour by day, a lot faster at night.
+    this.clock = (this.clock + dt / (sy > -0.1 ? 40 : 12)) % 24;
+  }
   readonly fuel = new Fuel();
   private fuelLevel = 0;   // 0 fine, 1 low, 2 critical, 3 empty
   private fuelPay = 0;     // money owed for fuel poured so far, in EGP
@@ -123,6 +139,7 @@ export class Game {
   private flame: GpuMesh;
   private puff: GpuMesh;
   private cube: GpuMesh;
+  private headM: Mat4[] = [mat4(), mat4(), mat4()];
   private backfire: GpuMesh;
   /** Tyre smoke and exhaust backfire. */
   fx = new Effects();
@@ -668,6 +685,13 @@ export class Game {
       const s = this.save.settings;
       s.camDistance = clamp(s.camDistance + (c === 'zoomIn' ? -1 : 1), 5, 14);
       this.persist();
+    } else if (c === 'time') {
+      const order = ['cycle', 'sunset', 'day', 'night'] as const;
+      this.timeMode = order[(order.indexOf(this.timeMode) + 1) % 4];
+      if (this.timeMode === 'sunset') this.clock = 17.9;
+      else if (this.timeMode === 'day') this.clock = 12;
+      else if (this.timeMode === 'night') this.clock = 23;
+      this.toast(this.timeMode === 'cycle' ? 'Time: the day passes' : `Time: ${this.timeMode}`);
     } else if (c === 'mirrors') {
       const s = this.save.settings, order = ['off', 'cockpit', 'all'] as const;
       s.mirrors = order[(order.indexOf(s.mirrors) + 1) % 3];
@@ -822,6 +846,7 @@ export class Game {
     }
     if (steps > 14) this.acc = 0;
     this.updateBlasts(dt);
+    this.updateClock(dt);
     if (fuelOn && live) this.updateFuel(dt, controls.throttle);
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
     this.doors.update(dt);
@@ -1247,8 +1272,20 @@ export class Game {
         glow.push({ mesh: this.arrow, model: compose(this.m[13], car.x, car.y + 3.4 + Math.sin(t * 5) * 0.12, car.z, yaw, 0, 0, 1.3, 1.3, 1.3), tint: col, alpha: 0.85 });
       }
     }
+    const sun = this.sunDir();
+    const nt = clamp((sun[1] + 0.14) / 0.22, 0, 1), night = 1 - nt * nt * (3 - 2 * nt);
+    if (night > 0.2 && this.scene === 'play' && !this.onFoot) {
+      // Headlights: two bright lamps and a pool of light on the road ahead.
+      const k = Math.min(1, night * 1.4);
+      for (const side of [-0.72, 0.72]) {
+        const [hx, hz] = toWorld(car, side, 2.0);
+        glow.push({ mesh: this.puff, model: compose(this.headM[side < 0 ? 0 : 1], hx, car.y + 0.68, hz, 0, 0, 0, 0.7, 0.7, 0.7), tint: [1, 0.96, 0.82], alpha: 0.9 * k });
+      }
+      const [px, pz] = toWorld(car, 0, 8);
+      glow.push({ mesh: this.puff, model: compose(this.headM[2], px, 0.35, pz, 0, 0, 0, 9, 2.2, 9), tint: [1, 0.9, 0.62], alpha: 0.06 * k });
+    }
     r.render({
-      eye, target, fov, near, shiftX: sx, shiftY: sy, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t),
+      eye, target, fov, near, shiftX: sx, shiftY: sy, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t), sun,
       brake: car.braking ? 1 : 0, statics: this.statics, items, glow, glass: this.glass,
     });
     const mc = this.scene === 'play' ? mirrorCount(this.save.settings.mirrors, this.cam.mode, this.save.settings.quality, !!this.onFoot) : 0;
@@ -1260,7 +1297,7 @@ export class Game {
         const v = mirrorEye(m.id, car, COCKPIT[this.spec.id].eye, this.spec.track);
         r.renderMirror({
           eye: v.eye, target: v.target, fov: v.fov, near: 0.3, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t),
-          brake: 0, statics: this.statics, items: others, glow,
+          brake: 0, statics: this.statics, items: others, glow, sun,
         }, { x: Math.round(m.fx * cv.width), y: Math.round(m.fy * cv.height), w: Math.round(m.fw * cv.width), h: Math.round(m.fh * cv.height) });
       }
     }
