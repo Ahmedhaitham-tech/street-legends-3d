@@ -222,7 +222,7 @@ export class Game {
     this.sWheel = this.renderer.upload(steeringWheelMesh());
     this.cluster = this.renderer.upload(clusterMesh());
     this.needle = this.renderer.upload(needleMesh());
-    this.kinds = [0, 1, 2, 3].map((k) => this.renderer.upload(trafficMesh(k)));
+    this.kinds = [0, 1, 2, 3, 4, 5].map((k) => this.renderer.upload(trafficMesh(k)));
     this.pedTorso = VARIANTS.map((v) => this.renderer.upload(torsoMesh(v)));
     this.pedArm = SKINS.map((_, i) => this.renderer.upload(armMesh(i)));
     this.pedLeg = this.renderer.upload(legMesh());

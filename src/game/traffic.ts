@@ -88,7 +88,7 @@ export class Traffic {
         from, to, next: this.pick(from, to), s, turning: false, curve: null, curveLen: 0,
         speed: 6, cruise: 9 + this.r() * 5, x: p.x, z: p.z, yaw: Math.atan2(d.x, d.z),
         ox: 0, oz: 0, ovx: 0, ovz: 0, spin: 0, stun: 0,
-        kind: Math.floor(this.r() * 4), color: Math.floor(this.r() * 8), blocked: 0, ignore: 0,
+        kind: Math.floor(this.r() * 6), color: Math.floor(this.r() * 8), blocked: 0, ignore: 0,
       });
     }
   }

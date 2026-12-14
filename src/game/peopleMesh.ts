@@ -14,7 +14,7 @@ const WHITE: Vec3 = [1, 1, 1];
 
 export const HIP_HEIGHT = 0.9;
 
-export interface Variant { skin: number; hair: number; style: 0 | 1 | 2 | 3; pack: boolean }
+export interface Variant { skin: number; hair: number; style: 0 | 1 | 2 | 3 | 4; pack: boolean }
 
 /** Twelve fixed looks, built once. */
 export const VARIANTS: Variant[] = (() => {
@@ -22,7 +22,7 @@ export const VARIANTS: Variant[] = (() => {
   return Array.from({ length: 12 }, (_, i) => ({
     skin: i % 4,
     hair: Math.floor(r() * HAIRS.length),
-    style: (Math.floor(r() * 4) % 4) as 0 | 1 | 2 | 3,
+    style: (i % 5 === 3 ? 4 : Math.floor(r() * 4) % 4) as 0 | 1 | 2 | 3 | 4,
     pack: r() < 0.3,
   }));
 })();
@@ -38,7 +38,21 @@ export function torsoMesh(v: Variant): MeshData {
   b.box(-0.04, 0.78, 0.098, 0.022, 0.026, 0.01, DARK);
   b.box(0.04, 0.78, 0.098, 0.022, 0.026, 0.01, DARK);
   b.box(0, 0.715, 0.1, 0.05, 0.012, 0.01, hex('#a05a4e'));
-  if (v.style === 0) {
+  // Shoulders, nose and ears.
+  b.box(0, 0.58, 0, 0.44, 0.07, 0.23, WHITE, MAT.FABRIC);
+  b.box(0, 0.745, 0.108, 0.026, 0.05, 0.03, skin);
+  b.box(-0.105, 0.76, 0, 0.02, 0.06, 0.04, skin);
+  b.box(0.105, 0.76, 0, 0.02, 0.06, 0.04, skin);
+  if (v.style === 4) {
+    // Headscarf: wraps the head and falls over the shoulders, leaving the face open.
+    const sc = SHIRTS[(v.hair * 5 + 3) % SHIRTS.length];
+    b.box(0, 0.9, -0.005, 0.245, 0.09, 0.255, sc);
+    b.box(-0.118, 0.77, -0.01, 0.04, 0.3, 0.25, sc);
+    b.box(0.118, 0.77, -0.01, 0.04, 0.3, 0.25, sc);
+    b.box(0, 0.77, -0.125, 0.25, 0.3, 0.05, sc);
+    b.box(0, 0.58, -0.02, 0.3, 0.16, 0.26, sc);
+    b.box(0, 0.66, 0.103, 0.2, 0.05, 0.02, sc);
+  } else if (v.style === 0) {
     b.box(0, 0.895, 0, 0.225, 0.07, 0.235, hair);
   } else if (v.style === 1) {
     b.box(0, 0.895, -0.005, 0.225, 0.07, 0.24, hair);

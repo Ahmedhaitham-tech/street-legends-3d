@@ -77,6 +77,19 @@ export class MeshBuilder {
     this.vert(a, na, color, mat); this.vert(c, nc, color, mat); this.vert(d, nd, color, mat);
   }
 
+  /** Append another mesh, turned by `yaw` and moved to (x, y, z). `tint` multiplies the colour of PAINT triangles. */
+  addMesh(m: MeshData, x: number, y: number, z: number, yaw: number, tint?: Vec3) {
+    const c = Math.cos(yaw), sn = Math.sin(yaw), v = m.vertices;
+    for (let i = 0; i < v.length; i += STRIDE) {
+      const paint = tint && Math.round(v[i + 9]) === MAT.PAINT;
+      this.data.push(
+        x + c * v[i] + sn * v[i + 2], y + v[i + 1], z - sn * v[i] + c * v[i + 2],
+        c * v[i + 3] + sn * v[i + 5], v[i + 4], -sn * v[i + 3] + c * v[i + 5],
+        paint ? v[i + 6] * tint![0] : v[i + 6], paint ? v[i + 7] * tint![1] : v[i + 7], paint ? v[i + 8] * tint![2] : v[i + 8], v[i + 9],
+      );
+    }
+  }
+
   /** A disc or short cylinder whose axis is X, centred anywhere. */
   discAt(cx: number, cy: number, cz: number, r: number, width: number, sides: number, color: Vec3, mat: number = MAT.MATTE) {
     const x0 = cx - width / 2, x1 = cx + width / 2;

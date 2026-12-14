@@ -123,3 +123,10 @@ Every shop and garage you can walk into has its own look, built in `src/game/fur
 - **Walls:** brickwork near the camera, grime at street level and streaks.
 - **Geometry:** corner columns, belt courses, parapets, balconies with glass rails, window air-conditioners, rooftop units, water tanks and stair blocks. Balconies and units use their own random stream, so the city layout and doors did not change.
 - Test: `tests/time-browser.cjs`.
+
+## Realism: cars, traffic, parked cars, street props
+- Smooth, rounded car bodies with wheel arches, door seams/handles, grille, headlights, tail lights, number plates and brake calipers.
+- 6 traffic types: sedan, microbus, hatchback, taxi, SUV, pickup (police variants too).
+- Parked cars along kerbs (solid, low-detail meshes) and street props: benches, bins, hydrants, post boxes, bus shelters.
+- Pedestrians with more variety (headscarf style, shoulders, noses, ears).
+- Heavier geometry than before: on weak phones use the 'low' quality setting.
