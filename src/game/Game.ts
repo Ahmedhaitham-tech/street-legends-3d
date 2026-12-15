@@ -10,7 +10,7 @@ import { Jobs, JobEvent, landmarkPlaces, shopPlaces } from './jobs';
 import { Passenger, toWorld } from './passenger';
 import {
   CARS, PAINTS, carBody, wheelMesh, trafficMesh, flameMesh, beaconMesh, beamMesh, shopDoorMesh, garageDoorMesh, arrowMesh, podiumMesh, cockpitMesh,
-  steeringWheelMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
+  steeringWheelMesh, handMesh, forearmMesh, clusterMesh, needleMesh, TRAFFIC_COLORS, COCKPIT, DIAL_X, CarSpec,
 } from './cars';
 import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, walkerFloor, REACH } from './onfoot';
 import { Police, CRIME, BUST_TIME } from './police';
@@ -171,6 +171,9 @@ export class Game {
   private beam: GpuMesh;
   private arrow: GpuMesh;
   private sWheel: GpuMesh;
+  private handL: GpuMesh;
+  private handR: GpuMesh;
+  private forearm: GpuMesh;
   private cluster: GpuMesh;
   private needle: GpuMesh;
   private kinds: GpuMesh[];
@@ -220,6 +223,9 @@ export class Game {
     this.beam = this.renderer.upload(beamMesh());
     this.arrow = this.renderer.upload(arrowMesh());
     this.sWheel = this.renderer.upload(steeringWheelMesh());
+    this.handL = this.renderer.upload(handMesh(-1));
+    this.handR = this.renderer.upload(handMesh(1));
+    this.forearm = this.renderer.upload(forearmMesh());
     this.cluster = this.renderer.upload(clusterMesh());
     this.needle = this.renderer.upload(needleMesh());
     this.kinds = [0, 1, 2, 3, 4, 5].map((k) => this.renderer.upload(trafficMesh(k)));
@@ -1058,9 +1064,23 @@ export class Game {
       const seat = COCKPIT[spec.id].eye;
       compose(m[1], pose.x, pose.y, pose.z, pose.yaw, pose.pitch * 0.4, pose.roll * 0.4);
       items.push({ mesh: this.cabins[ix], model: m[1], tint });
-      compose(m[2], seat[0], seat[1] - 0.3, seat[2] + 0.5, 0, -0.38, pose.steerAngle * -4.2);
+      compose(m[2], seat[0], seat[1] - 0.2, seat[2] + 0.5, 0, -0.38, pose.steerAngle * -4.2);
       items.push({ mesh: this.sWheel, model: multiply(m[3], m[1], m[2]) });
-      compose(m[4], seat[0], seat[1] - 0.285, seat[2] + 0.8, 0, -0.38, 0);
+      // Your hands stay on the rim and turn with the wheel; the arms stretch back to your shoulders.
+      items.push({ mesh: this.handL, model: m[3] });
+      items.push({ mesh: this.handR, model: m[3] });
+      for (const side of [-1, 1]) {
+        const hx = side * 0.157, hy = 0, hz = -0.095, w = m[2];
+        const px = w[0] * hx + w[4] * hy + w[8] * hz + w[12];
+        const py = w[1] * hx + w[5] * hy + w[9] * hz + w[13];
+        const pz = w[2] * hx + w[6] * hy + w[10] * hz + w[14];
+        const sx = seat[0] + side * 0.2, sy = seat[1] - 0.22, sz = seat[2] - 0.45;
+        const dx = px - sx, dy = py - sy, dz = pz - sz, len = Math.hypot(dx, dy, dz);
+        const a = side < 0 ? 9 : 11;
+        compose(m[a], sx, sy, sz, Math.atan2(dx, dz), -Math.asin(dy / len), 0, 1, 1, len / 0.65);
+        items.push({ mesh: this.forearm, model: multiply(m[a + 1], m[1], m[a]) });
+      }
+      compose(m[4], seat[0], seat[1] - 0.17, seat[2] + 0.8, 0, -0.38, 0);
       multiply(m[5], m[1], m[4]);
       items.push({ mesh: this.cluster, model: m[5] });
       const sweep = (v: number) => (-135 + clamp(v, 0, 1) * 270) * (Math.PI / 180);

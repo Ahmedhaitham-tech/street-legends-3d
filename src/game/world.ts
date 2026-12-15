@@ -694,8 +694,9 @@ export function buildWorld(seed = 2024): World {
         rect(start + 4.4, -s * 8.2 - (s < 0 ? 7.8 : 0), start + 5, -s * 8.2 + (s > 0 ? 7.8 : 0), 0.036, C.line);
         rect(end - 5, s * 0.4 - (s < 0 ? 7.8 : 0), end - 4.4, s * 0.4 + (s > 0 ? 7.8 : 0), 0.036, C.line);
         // Speed bumps: a rounded hump built from three low steps, with yellow/black stripes.
-        for (const at of [27, 73]) {
-          if (at === 73 && (i + j) % 2 === 0) continue;
+        // Only a few streets get one (about one segment in four), so they stay a surprise rather than a nuisance.
+        for (const at of [(i * 3 + j * 5 + (axis === 'x' ? 0 : 2)) % 4 === 0 ? 27 : 0]) {
+          if (!at) continue;
           const steps: [number, number, number][] = [[-0.9, -0.45, 0.05], [-0.45, 0.45, 0.1], [0.45, 0.9, 0.05]];
           for (const [a, bb, h] of steps) {
             const a0 = start + at + a, a1 = start + at + bb;

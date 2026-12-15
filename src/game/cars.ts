@@ -485,6 +485,28 @@ export function steeringWheelMesh(): MeshData {
   return b.build();
 }
 
+/** A gloved-free hand gripping the wheel rim, in steering-wheel space. side -1 = left hand (9 o'clock), +1 = right (3 o'clock). */
+export function handMesh(side: -1 | 1): MeshData {
+  const b = new MeshBuilder();
+  const skin = hex('#d9a47a'), nail = hex('#c48f68');
+  const cx = side * 0.157;
+  b.box(cx, 0, -0.042, 0.052, 0.088, 0.05, skin); // palm behind the rim
+  b.box(cx, 0, 0.034, 0.052, 0.078, 0.024, skin); // fingers wrapped over the rim
+  for (let k = 0; k < 4; k++) b.box(cx, -0.03 + k * 0.02, 0.048, 0.05, 0.015, 0.008, nail); // knuckles
+  b.box(cx - side * 0.004, 0.058, -0.03, 0.026, 0.042, 0.03, skin); // thumb
+  b.box(cx, 0, -0.075, 0.046, 0.05, 0.03, skin); // wrist
+  return b.build();
+}
+
+/** Sleeve and forearm along +Z: z = 0 at the shoulder end, z = 0.65 at the wrist. */
+export function forearmMesh(): MeshData {
+  const b = new MeshBuilder();
+  const sleeve = hex('#2b3b57'), skin = hex('#d9a47a');
+  b.box(0, 0, 0.19, 0.115, 0.115, 0.38, sleeve, MAT.FABRIC);
+  b.box(0, 0, 0.5, 0.062, 0.062, 0.26, skin);
+  return b.build();
+}
+
 const DIAL_R = 0.085;
 export const DIAL_X = 0.125;
 /** Speedometer (left) and tachometer (right): dark faces, bezels and glowing tick marks, in the XY plane facing -Z. */
