@@ -693,6 +693,21 @@ export function buildWorld(seed = 2024): World {
         const s = axis === 'x' ? 1 : -1;
         rect(start + 4.4, -s * 8.2 - (s < 0 ? 7.8 : 0), start + 5, -s * 8.2 + (s > 0 ? 7.8 : 0), 0.036, C.line);
         rect(end - 5, s * 0.4 - (s < 0 ? 7.8 : 0), end - 4.4, s * 0.4 + (s > 0 ? 7.8 : 0), 0.036, C.line);
+        // Speed bumps: a rounded hump built from three low steps, with yellow/black stripes.
+        for (const at of [27, 73]) {
+          if (at === 73 && (i + j) % 2 === 0) continue;
+          const steps: [number, number, number][] = [[-0.9, -0.45, 0.05], [-0.45, 0.45, 0.1], [0.45, 0.9, 0.05]];
+          for (const [a, bb, h] of steps) {
+            const a0 = start + at + a, a1 = start + at + bb;
+            raised.push(axis === 'x'
+              ? { x0: x + a0, z0: z - ROAD_HW, x1: x + a1, z1: z + ROAD_HW, y: h }
+              : { x0: x - ROAD_HW, z0: z + a0, x1: x + ROAD_HW, z1: z + a1, y: h });
+          }
+          for (let k = -ROAD_HW; k < ROAD_HW; k += 1.5) {
+            const c = Math.round((k + ROAD_HW) / 1.5) % 2 === 0 ? C.yellow : ([0.08, 0.08, 0.08] as Vec3);
+            for (const [a, bb, h] of steps) rect(start + at + a, k, start + at + bb, Math.min(k + 1.5, ROAD_HW), h + 0.004, c);
+          }
+        }
       }
       if (lights) {
         if (j > 0) signal(b, col, x, z, 'z', 1);

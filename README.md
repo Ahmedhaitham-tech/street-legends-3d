@@ -130,3 +130,6 @@ Every shop and garage you can walk into has its own look, built in `src/game/fur
 - Parked cars along kerbs (solid, low-detail meshes) and street props: benches, bins, hydrants, post boxes, bus shelters.
 - Pedestrians with more variety (headscarf style, shoulders, noses, ears).
 - Heavier geometry than before: on weak phones use the 'low' quality setting.
+
+## Speed bumps
+Yellow/black speed bumps sit across the road in the middle of every street segment (about 27 m and, on some streets, 73 m from the junction). They use the same raised-ground physics as kerbs, so slow down or the car will bounce and lose speed.

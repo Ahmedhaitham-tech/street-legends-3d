@@ -63,7 +63,7 @@ const G = (p, fn, arg) => p.evaluate(fn, arg);
   // ---- collisions: building
   const bld = await G(p, () => { const g = window.__game; const b = g.world.buildings.find((q) => q.x0 > 20 && q.x0 < 60 && q.z0 > 20 && q.z0 < 60) || g.world.buildings[10]; return b; });
   await G(p, (b) => { const g = window.__game; g.restart(); const c = g.car; c.x = (b.x0 + b.x1) / 2; c.z = b.z0 - 30; c.yaw = 0; }, bld);
-  await wait(1200); await p.keyboard.down('w'); await wait(4500); await p.keyboard.up('w');
+  await wait(1200); await p.keyboard.down('w'); await wait(8000); await p.keyboard.up('w');
   const hit = await G(p, (b) => { const c = window.__game.car; const inside = c.x > b.x0 && c.x < b.x1 && c.z > b.z0 && c.z < b.z1; return { inside, z: c.z, wall: b.z0, kmh: Math.hypot(c.vx, c.vz) * 3.6 }; }, bld);
   ok('solid objects (building / tree / lamp) stop the car, never inside', !hit.inside && hit.z < hit.wall && hit.kmh < 30, JSON.stringify({ z: +hit.z.toFixed(1), wall: +hit.wall.toFixed(1), kmh: +hit.kmh.toFixed(0) }));
 
@@ -74,7 +74,7 @@ const G = (p, fn, arg) => p.evaluate(fn, arg);
     const c = g.car; c.x = t.x - Math.sin(t.yaw) * 14; c.z = t.z - Math.cos(t.yaw) * 14; c.yaw = t.yaw; c.vx = Math.sin(t.yaw) * 20; c.vz = Math.cos(t.yaw) * 20;
     return { x: t.x, z: t.z };
   });
-  await wait(1500);
+  await wait(3500);
   const tr2 = await G(p, () => { const g = window.__game; const t = g.traffic.cars[0]; return { ox: t.ox, oz: t.oz, stun: t.stun, kmh: Math.hypot(g.car.vx, g.car.vz) * 3.6 }; });
   ok('hitting traffic knocks the other car and slows the player', Math.hypot(tr2.ox, tr2.oz) > 0.2 || tr2.stun > 0, JSON.stringify(tr2));
 
