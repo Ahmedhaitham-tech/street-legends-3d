@@ -77,6 +77,9 @@ export class Game {
   /** Time of day in hours. The sun rises at 6 and sets at 18. */
   clock = 16;
   timeMode: 'cycle' | 'sunset' | 'day' | 'night' = 'cycle';
+  /** Headlights: auto (on at night), always on, or off. Toggled with L. */
+  lightMode: 'auto' | 'on' | 'off' = 'auto';
+  private lightLevel = 0;
   /** Unit vector towards the sun for the current time. */
   sunDir(): [number, number, number] {
     const a = ((this.clock - 6) / 12) * Math.PI;
@@ -703,6 +706,10 @@ export class Game {
       s.mirrors = order[(order.indexOf(s.mirrors) + 1) % 3];
       this.toast(s.mirrors === 'off' ? 'Mirrors off' : s.mirrors === 'cockpit' ? 'Mirrors: cockpit view' : 'Mirrors: all views');
       this.persist();
+    } else if (c === 'lights') {
+      const order = ['auto', 'on', 'off'] as const;
+      this.lightMode = order[(order.indexOf(this.lightMode) + 1) % 3];
+      this.toast(this.lightMode === 'auto' ? 'Headlights: auto (on at night)' : `Headlights: ${this.lightMode}`);
     } else if (c === 'horn') {
       if (this.time - this.lastHorn < 0.16) return;
       this.lastHorn = this.time;
@@ -1294,18 +1301,24 @@ export class Game {
     }
     const sun = this.sunDir();
     const nt = clamp((sun[1] + 0.14) / 0.22, 0, 1), night = 1 - nt * nt * (3 - 2 * nt);
-    if (night > 0.2 && this.scene === 'play' && !this.onFoot) {
-      // Headlights: two bright lamps and a pool of light on the road ahead.
-      const k = Math.min(1, night * 1.4);
+    const wantLights = this.lightMode === 'on' || (this.lightMode === 'auto' && night > 0.2);
+    const lightTarget = this.scene === 'play' && !this.onFoot && wantLights ? (this.lightMode === 'on' ? 1 : Math.min(1, night * 1.4)) : 0;
+    this.lightLevel += (lightTarget - this.lightLevel) * 0.25;
+    if (this.lightLevel < 0.01) this.lightLevel = 0;
+    let head: { pos: [number, number, number]; dir: [number, number, number]; on: number } | undefined;
+    if (this.lightLevel > 0) {
+      const k = this.lightLevel;
       for (const side of [-0.72, 0.72]) {
         const [hx, hz] = toWorld(car, side, 2.0);
         glow.push({ mesh: this.puff, model: compose(this.headM[side < 0 ? 0 : 1], hx, car.y + 0.68, hz, 0, 0, 0, 0.7, 0.7, 0.7), tint: [1, 0.96, 0.82], alpha: 0.9 * k });
       }
       const [px, pz] = toWorld(car, 0, 8);
       glow.push({ mesh: this.puff, model: compose(this.headM[2], px, 0.35, pz, 0, 0, 0, 9, 2.2, 9), tint: [1, 0.9, 0.62], alpha: 0.06 * k });
+      const [lx, lz] = toWorld(car, 0, 2.0), dl = Math.hypot(Math.sin(car.yaw), Math.cos(car.yaw), 0.09);
+      head = { pos: [lx, car.y + 0.8, lz], dir: [Math.sin(car.yaw) / dl, -0.09 / dl, Math.cos(car.yaw) / dl], on: k };
     }
     r.render({
-      eye, target, fov, near, shiftX: sx, shiftY: sy, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t), sun,
+      eye, target, fov, near, shiftX: sx, shiftY: sy, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t), sun, head,
       brake: car.braking ? 1 : 0, statics: this.statics, items, glow, glass: this.glass,
     });
     const mc = this.scene === 'play' ? mirrorCount(this.save.settings.mirrors, this.cam.mode, this.save.settings.quality, !!this.onFoot) : 0;
@@ -1317,7 +1330,7 @@ export class Game {
         const v = mirrorEye(m.id, car, COCKPIT[this.spec.id].eye, this.spec.track);
         r.renderMirror({
           eye: v.eye, target: v.target, fov: v.fov, near: 0.3, studio: false, focus: [car.x, 0, car.z], time: t, signals: signalUniform(t),
-          brake: 0, statics: this.statics, items: others, glow, sun,
+          brake: 0, statics: this.statics, items: others, glow, sun, head,
         }, { x: Math.round(m.fx * cv.width), y: Math.round(m.fy * cv.height), w: Math.round(m.fw * cv.width), h: Math.round(m.fh * cv.height) });
       }
     }

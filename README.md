@@ -133,3 +133,7 @@ Every shop and garage you can walk into has its own look, built in `src/game/fur
 
 ## Speed bumps
 Yellow/black speed bumps sit across the road on about one street segment in four (about 27 m from the junction). They use the same raised-ground physics as kerbs, so slow down or the car will bounce and lose speed.
+
+## Headlights (L key)
+Press **L** to cycle headlights: auto (on at night) / on / off. They now really light the road, trees and walls ahead (a spotlight in the shader), not just a glow.
+Speed bumps are now a smooth rounded hump with a white warning run-up and a yellow warning sign on each approach.

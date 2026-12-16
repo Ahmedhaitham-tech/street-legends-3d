@@ -693,20 +693,46 @@ export function buildWorld(seed = 2024): World {
         const s = axis === 'x' ? 1 : -1;
         rect(start + 4.4, -s * 8.2 - (s < 0 ? 7.8 : 0), start + 5, -s * 8.2 + (s > 0 ? 7.8 : 0), 0.036, C.line);
         rect(end - 5, s * 0.4 - (s < 0 ? 7.8 : 0), end - 4.4, s * 0.4 + (s > 0 ? 7.8 : 0), 0.036, C.line);
-        // Speed bumps: a rounded hump built from three low steps, with yellow/black stripes.
-        // Only a few streets get one (about one segment in four), so they stay a surprise rather than a nuisance.
+        // Speed bumps: a smooth rounded hump (half sine, 3.6 m long, 9 cm high) with painted stripes,
+        // a white warning run-up and a warning sign on each side. Only about one segment in four has one.
         for (const at of [(i * 3 + j * 5 + (axis === 'x' ? 0 : 2)) % 4 === 0 ? 27 : 0]) {
           if (!at) continue;
-          const steps: [number, number, number][] = [[-0.9, -0.45, 0.05], [-0.45, 0.45, 0.1], [0.45, 0.9, 0.05]];
-          for (const [a, bb, h] of steps) {
-            const a0 = start + at + a, a1 = start + at + bb;
+          const N = 9, LEN = 3.6, H = 0.09, hump = (t: number) => H * Math.sin(Math.PI * Math.min(Math.max(t, 0), 1));
+          const c0 = start + at - LEN / 2;
+          for (let n = 0; n < N; n++) {
+            const t0 = n / N, t1 = (n + 1) / N, a0 = c0 + t0 * LEN, a1 = c0 + t1 * LEN;
+            const hm = hump((t0 + t1) / 2);
             raised.push(axis === 'x'
-              ? { x0: x + a0, z0: z - ROAD_HW, x1: x + a1, z1: z + ROAD_HW, y: h }
-              : { x0: x - ROAD_HW, z0: z + a0, x1: x + ROAD_HW, z1: z + a1, y: h });
+              ? { x0: x + a0, z0: z - ROAD_HW, x1: x + a1, z1: z + ROAD_HW, y: hm }
+              : { x0: x - ROAD_HW, z0: z + a0, x1: x + ROAD_HW, z1: z + a1, y: hm });
+            for (let k = -ROAD_HW; k < ROAD_HW; k += 1.2) {
+              const k1 = Math.min(k + 1.2, ROAD_HW);
+              const col2 = Math.round((k + ROAD_HW) / 1.2) % 2 === 0 ? C.yellow : ([0.07, 0.07, 0.07] as Vec3);
+              const y0 = hump(t0) + 0.006, y1 = hump(t1) + 0.006;
+              // Slightly slanted stripes: shift each stripe along the road with the lane position.
+              if (axis === 'x') b.quad([x + a0, y0, z + k], [x + a0, y0, z + k1], [x + a1, y1, z + k1], [x + a1, y1, z + k], col2);
+              else b.quad([x + k, y0, z + a0], [x + k1, y0, z + a0], [x + k1, y1, z + a1], [x + k, y1, z + a1], col2);
+            }
           }
-          for (let k = -ROAD_HW; k < ROAD_HW; k += 1.5) {
-            const c = Math.round((k + ROAD_HW) / 1.5) % 2 === 0 ? C.yellow : ([0.08, 0.08, 0.08] as Vec3);
-            for (const [a, bb, h] of steps) rect(start + at + a, k, start + at + bb, Math.min(k + 1.5, ROAD_HW), h + 0.004, c);
+          // White painted run-up chevrons on both approaches.
+          for (const sgn of [-1, 1]) {
+            for (let q = 0; q < 3; q++) {
+              const a0 = start + at + sgn * (2.6 + q * 1.3), a1 = a0 + sgn * 0.5;
+              for (const side of [-1, 1]) rect(Math.min(a0, a1), side * 4.5 - 1.6, Math.max(a0, a1), side * 4.5 + 1.6, 0.036, C.line);
+            }
+          }
+          // Warning sign (yellow plate with a black hump symbol) on the kerb side of each approach.
+          for (const sgn of [-1, 1]) for (const side of [-1, 1]) {
+            if (side !== sgn) continue; // one sign per approach, on its right-hand side
+            const sa = start + at - sgn * 16, sc = side * (ROAD_HW + 0.9);
+            const px = axis === 'x' ? x + sa : x + sc, pz = axis === 'x' ? z + sc : z + sa;
+            b.cylinder(px, CURB, pz, 0.05, 0.05, 2.2, 6, C.pole, MAT.METAL);
+            const w = axis === 'x' ? 0.06 : 0.8, d = axis === 'x' ? 0.8 : 0.06;
+            b.box(px, CURB + 2.15, pz, w, 0.8, d, C.yellow);
+            const fx = axis === 'x' ? -sgn * 0.035 : 0, fz = axis === 'x' ? 0 : -sgn * 0.035;
+            b.box(px + fx, CURB + 2.05, pz + fz, axis === 'x' ? 0.03 : 0.5, 0.1, axis === 'x' ? 0.5 : 0.03, [0.07, 0.07, 0.07] as Vec3);
+            b.box(px + fx, CURB + 2.17, pz + fz, axis === 'x' ? 0.03 : 0.28, 0.1, axis === 'x' ? 0.28 : 0.03, [0.07, 0.07, 0.07] as Vec3);
+            col.addCircle({ x: px, z: pz, r: 0.15 });
           }
         }
       }

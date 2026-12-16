@@ -30,6 +30,8 @@ export interface Frame {
   time: number;
   signals: [number, number, number, number, number, number];
   brake: number;
+  /** Headlamp: position, forward direction (unit) and strength 0..1. Lights the road and walls ahead. */
+  head?: { pos: Vec3; dir: Vec3; on: number };
   statics: GpuMesh[];
   items: DrawItem[];
   glow: DrawItem[];
@@ -94,6 +96,8 @@ in vec3 vPos, vNormal, vColor;
 in vec4 vShadow;
 flat in int vMat;
 uniform vec3 uCamPos, uTint;
+uniform vec3 uHeadPos, uHeadDir;
+uniform float uHeadOn;
 uniform float uBrake, uAlpha, uStudio, uShadows, uShadowTexel, uFogFar;
 uniform float uSignals[6];
 uniform sampler2DShadow uShadowMap;
@@ -193,6 +197,18 @@ void main(){
         + vec3(0.8, 0.2, 0.12) * pow(max(dot(n, normalize(vec3(0.7, 0.1, -0.75))), 0.0), 3.0);
   }
   vec3 col = base * (ambient + sun) + emit;
+  if (uHeadOn > 0.001 && uStudio < 0.5) {
+    // Two-lamp style headlight: a bright inner beam and a wide soft spill, fading with distance.
+    vec3 toP = vPos - uHeadPos;
+    float hd = length(toP);
+    vec3 L = toP / max(hd, 0.001);
+    float cd = dot(L, uHeadDir);
+    float beam = smoothstep(0.86, 0.985, cd) * 0.9 + smoothstep(0.6, 0.93, cd) * 0.5;
+    float att = clamp(1.0 - hd / 75.0, 0.0, 1.0);
+    att = att * (1.0 / (1.0 + hd * 0.03));
+    float lam = max(dot(n, -L), 0.0) * 0.8 + 0.2;
+    col += base * vec3(1.0, 0.93, 0.76) * beam * att * lam * 11.0 * uHeadOn;
+  }
   if (gloss > 0.0) {
     vec3 r = reflect(-view, n);
     float fres = pow(1.0 - max(dot(n, view), 0.0), 3.0);
@@ -489,6 +505,9 @@ export class Renderer {
     gl.uniform3fv(this.u(this.main, 'uCamPos'), f.eye);
     gl.uniform3fv(this.u(this.main, 'uSunDir'), this.sun);
     gl.uniform1f(this.u(this.main, 'uBrake'), f.brake);
+    gl.uniform3fv(this.u(this.main, 'uHeadPos'), f.head ? f.head.pos : [0, 0, 0]);
+    gl.uniform3fv(this.u(this.main, 'uHeadDir'), f.head ? f.head.dir : [0, 0, 1]);
+    gl.uniform1f(this.u(this.main, 'uHeadOn'), f.head ? f.head.on : 0);
     gl.uniform1f(this.u(this.main, 'uStudio'), f.studio ? 1 : 0);
     gl.uniform1f(this.u(this.main, 'uShadows'), shadows ? 1 : 0);
     gl.uniform1f(this.u(this.main, 'uShadowTexel'), 1 / Math.max(this.shadowSize, 1));
