@@ -693,11 +693,11 @@ export function buildWorld(seed = 2024): World {
         const s = axis === 'x' ? 1 : -1;
         rect(start + 4.4, -s * 8.2 - (s < 0 ? 7.8 : 0), start + 5, -s * 8.2 + (s > 0 ? 7.8 : 0), 0.036, C.line);
         rect(end - 5, s * 0.4 - (s < 0 ? 7.8 : 0), end - 4.4, s * 0.4 + (s > 0 ? 7.8 : 0), 0.036, C.line);
-        // Speed bumps: a smooth rounded hump (half sine, 3.6 m long, 9 cm high) with painted stripes,
+        // Speed bumps: a firm trapezoid hump (3 m long, 12 cm high, short steep ramps) with painted stripes,
         // a white warning run-up and a warning sign on each side. Only about one segment in four has one.
         for (const at of [(i * 3 + j * 5 + (axis === 'x' ? 0 : 2)) % 4 === 0 ? 27 : 0]) {
           if (!at) continue;
-          const N = 9, LEN = 3.6, H = 0.09, hump = (t: number) => H * Math.sin(Math.PI * Math.min(Math.max(t, 0), 1));
+          const N = 5, LEN = 3.0, H = 0.12, hump = (t: number) => H * Math.min(1, Math.max(0, t) / 0.2, Math.max(0, 1 - t) / 0.2);
           const c0 = start + at - LEN / 2;
           for (let n = 0; n < N; n++) {
             const t0 = n / N, t1 = (n + 1) / N, a0 = c0 + t0 * LEN, a1 = c0 + t1 * LEN;

@@ -136,4 +136,4 @@ Yellow/black speed bumps sit across the road on about one street segment in four
 
 ## Headlights (L key)
 Press **L** to cycle headlights: auto (on at night) / on / off. They now really light the road, trees and walls ahead (a spotlight in the shader), not just a glow.
-Speed bumps are now a smooth rounded hump with a white warning run-up and a yellow warning sign on each approach.
+Speed bumps are now a firm trapezoid hump (12 cm, short ramps) with a white warning run-up and a yellow warning sign on each approach.
