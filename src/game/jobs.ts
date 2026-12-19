@@ -1,5 +1,6 @@
 // Phone jobs: drive a taxi or deliver parcels for cash. Pure logic (no DOM or GL) so it can be tested.
 import { lineAt, LINES, SPACING, Landmark } from './world';
+import type { Ride } from './ride';
 
 export type JobKind = 'taxi' | 'delivery';
 export interface Place { x: number; z: number; name: string; type?: string; nx?: number; nz?: number }
@@ -142,6 +143,9 @@ export class Jobs {
   }
 
   /** The car hit something. */
+  /** How the passenger felt about the drive (taxi rides only). When set it changes the fare, the tip and the stars. */
+  ride: Ride | null = null;
+
   bump(strength: number) {
     if (this.active && strength > 4 && this.hitCool <= 0) { this.active.hits++; this.hitCool = 1; }
   }
@@ -173,15 +177,23 @@ export class Jobs {
         a.time -= dt;
         if (ready) {
           const frac = Math.max(0, a.time / a.total);
-          const pay = Math.round(a.fare * (1 + 0.3 * frac) * Math.max(0.5, 1 - 0.1 * a.hits));
-          const stars = Math.max(1, Math.min(5, 5 - (frac < 0.15 ? 1 : 0) - Math.floor(a.hits / 2) - (frac < 0.03 ? 1 : 0)));
+          let pay = Math.round(a.fare * (1 + 0.3 * frac) * Math.max(0.5, 1 - 0.1 * a.hits));
+          let stars = Math.max(1, Math.min(5, 5 - (frac < 0.15 ? 1 : 0) - Math.floor(a.hits / 2) - (frac < 0.03 ? 1 : 0)));
+          let tip = 0;
+          const rd = a.kind === 'taxi' ? this.ride : null;
+          if (rd) {
+            pay = Math.round(pay * rd.fareFactor);
+            stars = Math.max(1, stars - rd.starPenalty);
+            if (rd.tip) tip = Math.round(pay * 0.15);
+            pay += tip;
+          }
           this.work.cash += pay;
           this.work.stars += stars;
           this.work.rated++;
           if (a.kind === 'taxi') this.work.rides++; else this.work.deliveries++;
           this.active = null;
           this.wait = 4 + this.rnd() * 4;
-          this.emit({ type: 'paid', text: `+${pay} EGP  ${'★'.repeat(stars)}`, amount: pay, stars });
+          this.emit({ type: 'paid', text: `+${pay} EGP${tip ? ` (tip ${tip})` : ''}  ${'★'.repeat(stars)}`, amount: pay, stars });
         } else if (a.time <= 0) {
           this.active = null;
           this.wait = 5;

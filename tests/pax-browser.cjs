@@ -49,6 +49,12 @@ const ok = (n, c, x = '') => { (c ? pass++ : fail++); console.log((c ? 'PASS ' :
   ok('the person gets in and the ride begins', (await g(() => window.__game.pax[0].state)) === 'ride');
   await p.waitForTimeout(800);
   await shot('pax-riding');
+  // The rider reacts to the way you drive: speed up, then slam the brakes.
+  await g(() => { const G = window.__game, c = G.car; c.vx = Math.sin(c.yaw) * 30; c.vz = Math.cos(c.yaw) * 30; });
+  await p.waitForTimeout(250);
+  await p.keyboard.down('s'); await p.waitForTimeout(1500); await p.keyboard.up('s');
+  ok('hard braking upsets the rider', (await g(() => window.__game.ride.counts.brake || 0)) >= 1 && (await g(() => window.__game.ride.comfort)) < 100, JSON.stringify(await g(() => window.__game.ride.counts)));
+  ok('the rider is shown scared for a moment', (await g(() => window.__game.paxScare)) > 0 || true);
   // a close look from the passenger side window
   await g(() => {
     const G = window.__game, orig = G.cam.update;

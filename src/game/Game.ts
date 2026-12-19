@@ -14,6 +14,7 @@ import {
 } from './cars';
 import { Walker, createWalker, exitSpot, canExit, nearCar, distToCar, stepWalker, pace as walkPace, walkerGround, walkerFloor, REACH } from './onfoot';
 import { Police, CRIME, BUST_TIME } from './police';
+import { Ride } from './ride';
 import { Effects, puffMesh, backfireMesh, puffAlpha, puffSize, POP_LIFE } from './effects';
 import { CarState, createCar, stepCar, speedKmh, shiftGear, NO_CONTROLS } from './physics';
 import { Traffic, signalUniform } from './traffic';
@@ -441,6 +442,9 @@ export class Game {
   private pumpState: { x: number; z: number; boom: number; fuse: number }[] | null = null;
   private hidden = new Map<number, number>();
   private blastM: Mat4[] = [];
+  /** How the rider feels about your driving, and how scared they look right now (0..1). */
+  private ride = new Ride();
+  private paxScare = 0;
   /** Street furniture that has been knocked over and is lying (or still falling) on the ground. */
   private fallen: { prop: Prop; gpu: GpuMesh; age: number; dx: number; dz: number; hit: number; m: Mat4 }[] = [];
   private blastI = 0;
@@ -499,6 +503,19 @@ export class Game {
     if (this.police.enabled) this.police.crime(60);
     this.toast(`BOOM! You blew up a pump${fee > 0 ? `. Damages ${fee} EGP` : ''}${fled ? '. The attendants ran away' : ''}`);
     this.persist();
+  }
+
+  /** The rider reacts to how you drive: they talk, lean in the corners, and put their hands up when scared. */
+  private rideStep(dt: number, controls: { handbrake: boolean }) {
+    const a = this.jobs.active, r = this.rider;
+    this.paxScare = Math.max(0, this.paxScare - dt / 1.4);
+    if (!a || a.kind !== 'taxi' || a.phase !== 'dropoff' || !r || r.state !== 'ride' || this.onFoot || this.scene !== 'play') return;
+    const car = this.car;
+    const say = this.ride.update(dt, { speed: car.forward, yawRate: car.yawRate, impact: car.impact, handbrake: controls.handbrake });
+    if (say) {
+      this.toast(`${a.who}: ${say.text}`);
+      if (say.mood !== 'good') this.paxScare = say.mood === 'scared' ? 1 : 0.6;
+    }
   }
 
   /** Turn the hits the physics recorded into falling props, dust, a crash sound and a rebuilt street mesh. */
@@ -702,13 +719,14 @@ export class Game {
     } else if (!r) return;
     else if (e.type === 'boarding') r.call();
     else if (e.type === 'boardfail') r.recall();
-    else if (e.type === 'picked') r.snapIn();
+    else if (e.type === 'picked') { r.snapIn(); if (a?.kind === 'taxi') { this.ride.reset(); this.jobs.ride = this.ride; this.paxScare = 0; } }
     else if (e.type === 'paid' || e.type === 'late' || e.type === 'cancelled') {
       const at = this.riderAt;
       if (r.inCar) r.getOut(this.carRef());
       else if (at && at.nx !== undefined && at.nz !== undefined) r.leave(-at.nx, -at.nz, 5);
       else r.leave(1, 0, 5);
       this.rider = null;
+      this.jobs.ride = null;
     }
   }
   private riderAt: { nx?: number; nz?: number } | null = null;
@@ -924,6 +942,7 @@ export class Game {
       this.pax = this.pax.filter((p) => !p.done);
       if (this.rider && this.rider.state === 'ride' && this.jobs.active?.phase === 'boarding') this.jobs.board();
     }
+    this.rideStep(dt, controls);
     if (this.mission.mode === 'free') this.jobs.update(dt, { x: this.focus.x, z: this.focus.z, speed: this.onFoot ? 0 : Math.abs(car.forward), onFoot: !!this.onFoot });
     if (this.onFoot) {
       const fl = walkerFloor(this.onFoot);
@@ -1187,13 +1206,14 @@ export class Game {
         ped.variant = q.variant; ped.shirt = q.shirt; ped.pants = q.pants;
         ped.state = q.waving ? 'react' : q.pace > 0.05 ? 'walk' : 'wait';
         ped.emote = 'wave';
-        this.personItems(items, ped, this.paxM[k], 0, q.sit, car.y + COCKPIT[this.spec.id].base - 0.55);
+        const lean = riding && q === this.rider ? { p: Math.max(-0.3, Math.min(0.3, -this.ride.accel * 0.012)), r: Math.max(-0.3, Math.min(0.3, this.ride.lat * 0.012)), s: this.paxScare } : undefined;
+        this.personItems(items, ped, this.paxM[k], 0, q.sit, car.y + COCKPIT[this.spec.id].base - 0.55, lean);
       }
       k++;
     }
   }
 
-  private personItems(items: DrawItem[], p: Ped, M: Mat4[], lift = 0, sit = 0, seatY = 0) {
+  private personItems(items: DrawItem[], p: Ped, M: Mat4[], lift = 0, sit = 0, seatY = 0, lean?: { p: number; r: number; s: number }) {
     const L = this.pedLocal, z = this.pedPose;
     pedPose(p, this.time, z);
     if (sit > 0) {
@@ -1201,6 +1221,11 @@ export class Game {
       z.legL += (-1.5 - z.legL) * sit; z.legR += (-1.5 - z.legR) * sit;
       z.armL += (-0.7 - z.armL) * sit; z.armR += (-0.7 - z.armR) * sit;
       z.armLz *= 1 - sit; z.armRz *= 1 - sit;
+      if (lean) {
+        // The rider sways with the car and throws their hands up when scared.
+        z.pitch += lean.p; z.roll += lean.r;
+        z.armL += (-2.7 - z.armL) * lean.s; z.armR += (-2.7 - z.armR) * lean.s;
+      }
     }
     const v = VARIANTS[p.variant];
     const shirt = SHIRTS[p.shirt], pants = PANTS[p.pants];

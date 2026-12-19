@@ -140,3 +140,7 @@ Speed bumps are now a firm trapezoid hump (12 cm, short ramps) with a white warn
 
 ## Garage: STORM S
 A fourth car, an original executive sport sedan (long bonnet, set-back cabin, slim light strips). The central avenue (x = 0) has no speed bumps so the speed challenges stay reachable.
+
+## Interactive street + passengers
+- **Breakable props:** lamp posts, traffic lights, road signs, bins, hydrants, benches, post boxes and bus shelters are knocked over (tall ones topple, small ones are thrown) when you hit them hard enough. Gentle bumps do not break them. Breaking a prop makes noise and dust; a hard crash can attract police. Props come back when you reload the page.
+- **Taxi passengers react to your driving** (`src/game/ride.ts`): hard braking, speeding, sharp corners, handbrake drifting and crashes upset them (they complain, lean with the car and throw their hands up); calm driving earns compliments. How comfortable the ride was changes the fare, the stars and a possible tip.
