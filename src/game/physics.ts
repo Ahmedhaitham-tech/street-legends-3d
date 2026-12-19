@@ -1,7 +1,7 @@
 // Arcade vehicle physics. Runs at a fixed timestep, no DOM access.
 import { clamp, damp } from '../engine/math';
 import { CarSpec } from './cars';
-import { Colliders, groundHeight } from './world';
+import { Colliders, groundHeight, breakQueue, breakProp } from './world';
 
 export interface Controls {
   throttle: number;
@@ -177,7 +177,7 @@ export function collideStatic(c: CarState, world: Colliders) {
       let dx = px - qx, dz = pz - qz;
       const d = Math.hypot(dx, dz);
       if (d >= CAR_RADIUS) continue;
-      if (d > 1e-5) contact(c, off, dx / d, dz / d, CAR_RADIUS - d);
+      if (d > 1e-5) { const h = contact(c, off, dx / d, dz / d, CAR_RADIUS - d); if (b.prop && h >= b.prop.hard) { breakQueue.push({ prop: b.prop, hit: h, nx: dx / d, nz: dz / d }); breakProp(b.prop); } }
       else {
         // Centre is inside the box: leave through the closest face.
         const exits = [[px - b.x0, -1, 0], [b.x1 - px, 1, 0], [pz - b.z0, 0, -1], [b.z1 - pz, 0, 1]];
@@ -190,7 +190,7 @@ export function collideStatic(c: CarState, world: Colliders) {
       const px = c.x + Math.sin(c.yaw) * off, pz = c.z + Math.cos(c.yaw) * off;
       const dx = px - o.x, dz = pz - o.z;
       const d = Math.hypot(dx, dz), min = CAR_RADIUS + o.r;
-      if (d < min && d > 1e-5) contact(c, off, dx / d, dz / d, min - d);
+      if (d < min && d > 1e-5) { const h = contact(c, off, dx / d, dz / d, min - d); if (o.prop && h >= o.prop.hard) { breakQueue.push({ prop: o.prop, hit: h, nx: dx / d, nz: dz / d }); breakProp(o.prop); } }
     }
   }
 }

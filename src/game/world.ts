@@ -20,8 +20,57 @@ export const BOUND = HALF + ROAD_HW + SIDEWALK;
 export const lineAt = (i: number) => -HALF + i * SPACING;
 
 /** `y0` (when set) is the height the box starts at; things on upper floors only block people up there. */
-export interface Box { x0: number; z0: number; x1: number; z1: number; h: number; y0?: number }
-export interface Circle { x: number; z: number; r: number }
+export interface Box { x0: number; z0: number; x1: number; z1: number; h: number; y0?: number; prop?: Prop }
+export interface Circle { x: number; z: number; r: number; prop?: Prop }
+
+/** A piece of street furniture that can be knocked over (lamp posts, traffic lights, bins, benches...). */
+export interface Prop {
+  kind: string;
+  x: number;
+  z: number;
+  /** Closing speed (m/s) at which a car breaks it. Heavier things need a harder hit. */
+  hard: number;
+  /** Taller things fall over like a tree; short ones get thrown. */
+  tall: boolean;
+  mesh: MeshData;
+  circles: Circle[];
+  boxes: Box[];
+  alive: boolean;
+  group: number;
+}
+/** Every breakable prop of a street or block is drawn from one shared mesh that is rebuilt when one breaks. */
+export interface PropGroup { props: Prop[] }
+
+/** Hits recorded by the physics; the game turns them into falling props, sound and sparks. */
+export const breakQueue: { prop: Prop; hit: number; nx: number; nz: number }[] = [];
+
+/** Build one breakable prop into its own mesh, remember the colliders it adds, and register it in its group. */
+function addProp(world: World, grp: PropGroup, kind: string, hard: number, tall: boolean, build: (b: MeshBuilder, col: Colliders) => void) {
+  const pb = new MeshBuilder(), col = world.colliders;
+  const c0 = col.circles.length, b0 = col.boxes.length;
+  build(pb, col);
+  const circles = col.circles.slice(c0), boxes = col.boxes.slice(b0);
+  const at = circles[0] ?? { x: (boxes[0].x0 + boxes[0].x1) / 2, z: (boxes[0].z0 + boxes[0].z1) / 2 };
+  const p: Prop = { kind, x: at.x, z: at.z, hard, tall, mesh: pb.build(), circles, boxes, alive: true, group: world.propGroups.indexOf(grp) };
+  for (const c of circles) c.prop = p;
+  for (const b of boxes) b.prop = p;
+  grp.props.push(p);
+}
+
+/** Take a prop out of the world: no more collision, and its mesh is dropped from the group on the next rebuild. */
+export function breakProp(p: Prop) {
+  if (!p.alive) return;
+  p.alive = false;
+  for (const c of p.circles) { c.r = 0; c.prop = undefined; }
+  for (const b of p.boxes) { b.x0 = b.x1 = b.z0 = b.z1 = 1e6; b.prop = undefined; }
+}
+
+/** The mesh of everything still standing in a group. */
+export function groupMesh(g: PropGroup): MeshData {
+  const b = new MeshBuilder();
+  for (const p of g.props) if (p.alive) b.addRaw(p.mesh.vertices);
+  return b.build();
+}
 
 const CELL = 25;
 export class Colliders {
@@ -145,6 +194,7 @@ export interface World {
   doors: DoorSpec[];
   interiors: Interior[];
   landmarks: Landmark[];
+  propGroups: PropGroup[];
 }
 
 const C = {
@@ -512,7 +562,7 @@ function decorate(b: MeshBuilder, box: Box, solidFrom: number, wall: Vec3, trim:
 const STATION_BLOCKS: [number, number][] = [[1, 4], [4, 1], [3, 3], [0, 2]];
 
 /** Benches, bins, hydrants, post boxes and bus shelters on the pavement, so streets look lived in. */
-function streetProps(b: MeshBuilder, world: World, e: { x0: number; z0: number; x1: number; z1: number }, i: number, j: number) {
+function streetProps(b: MeshBuilder, world: World, grp: PropGroup, e: { x0: number; z0: number; x1: number; z1: number }, i: number, j: number) {
   const pr = rng(33000 + i * 10 + j);
   const col = world.colliders;
   const doorNear = (x: number, z: number, d: number) => world.landmarks.some((l) => l.kind !== 'station' && Math.hypot(l.x - x, l.z - z) < d);
@@ -531,45 +581,48 @@ function streetProps(b: MeshBuilder, world: World, e: { x0: number; z0: number; 
       const kind = Math.floor(pr() * 5);
       const x = sd.alongX ? u : sd.edge + sd.dir * v, z = sd.alongX ? sd.edge + sd.dir * v : u;
       if (doorNear(x, z, 7)) continue;
-      // Box in the side's own frame: u runs along the pavement, v away from the kerb.
-      const pb = (cu: number, cv: number, y: number, du: number, dv: number, h: number, c: Vec3, m: number = MAT.MATTE) => {
-        const px = sd.alongX ? u + cu : sd.edge + sd.dir * (v + cv), pz = sd.alongX ? sd.edge + sd.dir * (v + cv) : u + cu;
-        if (sd.alongX) b.box(px, y, pz, du, h, dv, c, m); else b.box(px, y, pz, dv, h, du, c, m);
-      };
-      if (kind === 0) {
-        // Bench facing the road.
-        pb(0, 0, CURB + 0.45, 1.8, 0.5, 0.07, wood);
-        pb(0, 0.28, CURB + 0.75, 1.8, 0.07, 0.5, wood);
-        for (const k of [-0.75, 0.75]) pb(k, 0, CURB + 0.22, 0.08, 0.45, 0.45, metal);
-        col.addBox(sd.alongX ? { x0: x - 0.9, z0: z - 0.35, x1: x + 0.9, z1: z + 0.35, h: 0.9 } : { x0: x - 0.35, z0: z - 0.9, x1: x + 0.35, z1: z + 0.9, h: 0.9 });
-      } else if (kind === 1) {
-        // Litter bin.
-        b.cylinder(x, CURB, z, 0.3, 0.27, 0.9, 8, green);
-        b.cylinder(x, CURB + 0.9, z, 0.33, 0.33, 0.07, 8, metal);
-        col.addCircle({ x, z, r: 0.35 });
-      } else if (kind === 2) {
-        // Fire hydrant.
-        b.cylinder(x, CURB, z, 0.17, 0.15, 0.6, 8, red);
-        b.cylinder(x, CURB + 0.6, z, 0.2, 0.1, 0.12, 8, red);
-        pb(0, 0, CURB + 0.38, 0.5, 0.12, 0.12, red);
-        col.addCircle({ x, z, r: 0.3 });
-      } else if (kind === 3) {
-        // Post box.
-        pb(0, 0, CURB + 0.7, 0.6, 0.5, 1.4, blue);
-        pb(0, 0, CURB + 1.42, 0.64, 0.54, 0.08, hex('#1d3f7a'));
-        pb(0, 0.26, CURB + 1.1, 0.34, 0.02, 0.06, hex('#0b0c10'));
-        col.addCircle({ x, z, r: 0.4 });
-      } else {
-        // Bus shelter with a bench and a stop sign.
-        for (const k of [-1.7, 1.7]) pb(k, -0.7, CURB + 1.2, 0.08, 0.08, 2.4, metal, MAT.METAL);
-        for (const k of [-1.7, 1.7]) pb(k, 0.7, CURB + 1.2, 0.08, 0.08, 2.4, metal, MAT.METAL);
-        pb(0, 0, CURB + 2.45, 3.7, 1.7, 0.1, metal, MAT.METAL);
-        pb(0, 0.72, CURB + 1.3, 3.4, 0.04, 2.0, hex('#8fb6cf'), MAT.GLASS);
-        pb(0, 0.4, CURB + 0.45, 2.2, 0.45, 0.07, wood);
-        pb(2.2, -0.7, CURB + 1.7, 0.06, 0.06, 3.4, metal, MAT.METAL);
-        pb(2.2, -0.7, CURB + 3.2, 0.7, 0.05, 0.5, hex('#1f6fd6'));
-        col.addBox(sd.alongX ? { x0: x - 1.9, z0: z - 0.9, x1: x + 1.9, z1: z + 0.9, h: 2.5 } : { x0: x - 0.9, z0: z - 1.9, x1: x + 0.9, z1: z + 1.9, h: 2.5 });
-      }
+      const names = ['bench', 'bin', 'hydrant', 'postbox', 'shelter'], hards = [6, 4, 6, 8, 12];
+      addProp(world, grp, names[kind], hards[kind], kind === 3 || kind === 4, (b, col) => {
+        // Box in the side's own frame: u runs along the pavement, v away from the kerb.
+        const pb = (cu: number, cv: number, y: number, du: number, dv: number, h: number, c: Vec3, m: number = MAT.MATTE) => {
+          const px = sd.alongX ? u + cu : sd.edge + sd.dir * (v + cv), pz = sd.alongX ? sd.edge + sd.dir * (v + cv) : u + cu;
+          if (sd.alongX) b.box(px, y, pz, du, h, dv, c, m); else b.box(px, y, pz, dv, h, du, c, m);
+        };
+        if (kind === 0) {
+          // Bench facing the road.
+          pb(0, 0, CURB + 0.45, 1.8, 0.5, 0.07, wood);
+          pb(0, 0.28, CURB + 0.75, 1.8, 0.07, 0.5, wood);
+          for (const k of [-0.75, 0.75]) pb(k, 0, CURB + 0.22, 0.08, 0.45, 0.45, metal);
+          col.addBox(sd.alongX ? { x0: x - 0.9, z0: z - 0.35, x1: x + 0.9, z1: z + 0.35, h: 0.9 } : { x0: x - 0.35, z0: z - 0.9, x1: x + 0.35, z1: z + 0.9, h: 0.9 });
+        } else if (kind === 1) {
+          // Litter bin.
+          b.cylinder(x, CURB, z, 0.3, 0.27, 0.9, 8, green);
+          b.cylinder(x, CURB + 0.9, z, 0.33, 0.33, 0.07, 8, metal);
+          col.addCircle({ x, z, r: 0.35 });
+        } else if (kind === 2) {
+          // Fire hydrant.
+          b.cylinder(x, CURB, z, 0.17, 0.15, 0.6, 8, red);
+          b.cylinder(x, CURB + 0.6, z, 0.2, 0.1, 0.12, 8, red);
+          pb(0, 0, CURB + 0.38, 0.5, 0.12, 0.12, red);
+          col.addCircle({ x, z, r: 0.3 });
+        } else if (kind === 3) {
+          // Post box.
+          pb(0, 0, CURB + 0.7, 0.6, 0.5, 1.4, blue);
+          pb(0, 0, CURB + 1.42, 0.64, 0.54, 0.08, hex('#1d3f7a'));
+          pb(0, 0.26, CURB + 1.1, 0.34, 0.02, 0.06, hex('#0b0c10'));
+          col.addCircle({ x, z, r: 0.4 });
+        } else {
+          // Bus shelter with a bench and a stop sign.
+          for (const k of [-1.7, 1.7]) pb(k, -0.7, CURB + 1.2, 0.08, 0.08, 2.4, metal, MAT.METAL);
+          for (const k of [-1.7, 1.7]) pb(k, 0.7, CURB + 1.2, 0.08, 0.08, 2.4, metal, MAT.METAL);
+          pb(0, 0, CURB + 2.45, 3.7, 1.7, 0.1, metal, MAT.METAL);
+          pb(0, 0.72, CURB + 1.3, 3.4, 0.04, 2.0, hex('#8fb6cf'), MAT.GLASS);
+          pb(0, 0.4, CURB + 0.45, 2.2, 0.45, 0.07, wood);
+          pb(2.2, -0.7, CURB + 1.7, 0.06, 0.06, 3.4, metal, MAT.METAL);
+          pb(2.2, -0.7, CURB + 3.2, 0.7, 0.05, 0.5, hex('#1f6fd6'));
+          col.addBox(sd.alongX ? { x0: x - 1.9, z0: z - 0.9, x1: x + 1.9, z1: z + 0.9, h: 2.5 } : { x0: x - 0.9, z0: z - 1.9, x1: x + 0.9, z1: z + 1.9, h: 2.5 });
+        }
+      });
     }
   }
 }
@@ -657,7 +710,7 @@ function petrolStation(b: MeshBuilder, world: World, area: Box, brand: Brand, _s
 
 export function buildWorld(seed = 2024): World {
   const r = rng(seed);
-  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [], landmarks: [], stations: [] };
+  const world: World = { chunks: [], colliders: new Colliders(), buildings: [], parks: [], doors: [], interiors: [], landmarks: [], stations: [], propGroups: [] };
   world.interiors = world.colliders.interiors;
   raised.length = 0;
   // Separate random stream for doors so the look of the city stays the same.
@@ -670,6 +723,8 @@ export function buildWorld(seed = 2024): World {
   for (let i = 0; i < LINES; i++) {
     for (let j = 0; j < LINES; j++) {
       const b = new MeshBuilder();
+      const grp: PropGroup = { props: [] };
+      world.propGroups.push(grp);
       const x = lineAt(i), z = lineAt(j);
       b.floor(x - ROAD_HW, z - ROAD_HW, x + ROAD_HW, z + ROAD_HW, 0, C.asphalt, MAT.ASPHALT);
       const lights = (i > 0 && i < LINES - 1) || (j > 0 && j < LINES - 1);
@@ -727,21 +782,23 @@ export function buildWorld(seed = 2024): World {
             if (side !== sgn) continue; // one sign per approach, on its right-hand side
             const sa = start + at - sgn * 16, sc = side * (ROAD_HW + 0.9);
             const px = axis === 'x' ? x + sa : x + sc, pz = axis === 'x' ? z + sc : z + sa;
-            b.cylinder(px, CURB, pz, 0.05, 0.05, 2.2, 6, C.pole, MAT.METAL);
-            const w = axis === 'x' ? 0.06 : 0.8, d = axis === 'x' ? 0.8 : 0.06;
-            b.box(px, CURB + 2.15, pz, w, 0.8, d, C.yellow);
-            const fx = axis === 'x' ? -sgn * 0.035 : 0, fz = axis === 'x' ? 0 : -sgn * 0.035;
-            b.box(px + fx, CURB + 2.05, pz + fz, axis === 'x' ? 0.03 : 0.5, 0.1, axis === 'x' ? 0.5 : 0.03, [0.07, 0.07, 0.07] as Vec3);
-            b.box(px + fx, CURB + 2.17, pz + fz, axis === 'x' ? 0.03 : 0.28, 0.1, axis === 'x' ? 0.28 : 0.03, [0.07, 0.07, 0.07] as Vec3);
-            col.addCircle({ x: px, z: pz, r: 0.15 });
+            addProp(world, grp, 'sign', 3.5, true, (b, col) => {
+              b.cylinder(px, CURB, pz, 0.05, 0.05, 2.2, 6, C.pole, MAT.METAL);
+              const w = axis === 'x' ? 0.06 : 0.8, d = axis === 'x' ? 0.8 : 0.06;
+              b.box(px, CURB + 2.15, pz, w, 0.8, d, C.yellow);
+              const fx = axis === 'x' ? -sgn * 0.035 : 0, fz = axis === 'x' ? 0 : -sgn * 0.035;
+              b.box(px + fx, CURB + 2.05, pz + fz, axis === 'x' ? 0.03 : 0.5, 0.1, axis === 'x' ? 0.5 : 0.03, [0.07, 0.07, 0.07] as Vec3);
+              b.box(px + fx, CURB + 2.17, pz + fz, axis === 'x' ? 0.03 : 0.28, 0.1, axis === 'x' ? 0.28 : 0.03, [0.07, 0.07, 0.07] as Vec3);
+              col.addCircle({ x: px, z: pz, r: 0.15 });
+            });
           }
         }
       }
       if (lights) {
-        if (j > 0) signal(b, col, x, z, 'z', 1);
-        if (j < LINES - 1) signal(b, col, x, z, 'z', -1);
-        if (i > 0) signal(b, col, x, z, 'x', 1);
-        if (i < LINES - 1) signal(b, col, x, z, 'x', -1);
+        if (j > 0) addProp(world, grp, 'signal', 10, true, (b, col) => signal(b, col, x, z, 'z', 1));
+        if (j < LINES - 1) addProp(world, grp, 'signal', 10, true, (b, col) => signal(b, col, x, z, 'z', -1));
+        if (i > 0) addProp(world, grp, 'signal', 10, true, (b, col) => signal(b, col, x, z, 'x', 1));
+        if (i < LINES - 1) addProp(world, grp, 'signal', 10, true, (b, col) => signal(b, col, x, z, 'x', -1));
       }
       world.chunks.push(b.build());
     }
@@ -751,6 +808,8 @@ export function buildWorld(seed = 2024): World {
   for (let i = 0; i < LINES - 1; i++) {
     for (let j = 0; j < LINES - 1; j++) {
       const b = new MeshBuilder();
+      const grp: PropGroup = { props: [] };
+      world.propGroups.push(grp);
       const x0 = lineAt(i) + ROAD_HW, x1 = lineAt(i + 1) - ROAD_HW;
       const z0 = lineAt(j) + ROAD_HW, z1 = lineAt(j + 1) - ROAD_HW;
       const station = STATION_BLOCKS.some(([si, sj]) => si === i && sj === j);
@@ -759,10 +818,10 @@ export function buildWorld(seed = 2024): World {
       const ix0 = x0 + SIDEWALK, ix1 = x1 - SIDEWALK, iz0 = z0 + SIDEWALK, iz1 = z1 - SIDEWALK;
       const mx = (ix0 + ix1) / 2, mz = (iz0 + iz1) / 2;
       for (let k = 16; k < x1 - x0 - 8; k += 25) {
-        lamp(b, col, x0 + k, z0 + 0.8, 0, -1);
-        lamp(b, col, x0 + k, z1 - 0.8, 0, 1);
-        lamp(b, col, x0 + 0.8, z0 + k, -1, 0);
-        lamp(b, col, x1 - 0.8, z0 + k, 1, 0);
+        addProp(world, grp, 'lamp', 9, true, (b, col) => lamp(b, col, x0 + k, z0 + 0.8, 0, -1));
+        addProp(world, grp, 'lamp', 9, true, (b, col) => lamp(b, col, x0 + k, z1 - 0.8, 0, 1));
+        addProp(world, grp, 'lamp', 9, true, (b, col) => lamp(b, col, x0 + 0.8, z0 + k, -1, 0));
+        addProp(world, grp, 'lamp', 9, true, (b, col) => lamp(b, col, x1 - 0.8, z0 + k, 1, 0));
         if (k + 12.5 < x1 - x0 - 6) {
           tree(b, col, x0 + k + 12.5, z0 + 2, r);
           tree(b, col, x0 + k + 12.5, z1 - 2, r);
@@ -803,7 +862,7 @@ export function buildWorld(seed = 2024): World {
           building(b, world, { x0: ix0 + a * w + m, z0: iz0 + c * d + m, x1: ix0 + (a + 1) * w - m, z1: iz0 + (c + 1) * d - m, h }, r, door, { namer, sr, outer, blk });
         }
       }
-      if (!station) { parkedCars(b, world, { x0, z0, x1, z1 }, i, j); streetProps(b, world, { x0, z0, x1, z1 }, i, j); }
+      if (!station) { parkedCars(b, world, { x0, z0, x1, z1 }, i, j); streetProps(b, world, grp, { x0, z0, x1, z1 }, i, j); }
       world.chunks.push(b.build());
     }
   }

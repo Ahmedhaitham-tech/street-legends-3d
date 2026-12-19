@@ -49,6 +49,9 @@ export function splitMesh(m: MeshData, mat: number): [MeshData, MeshData] {
 export class MeshBuilder {
   private data: number[] = [];
 
+  /** Append finished vertex data (already in world space). */
+  addRaw(v: Float32Array) { for (let i = 0; i < v.length; i++) this.data.push(v[i]); }
+
   get empty() {
     return this.data.length === 0;
   }

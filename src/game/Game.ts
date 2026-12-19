@@ -2,7 +2,7 @@
 import { Renderer, DrawItem, GpuMesh } from '../engine/renderer';
 import { compose, mat4, multiply, clamp, Mat4 } from '../engine/math';
 import { hex, splitMesh, MAT, MeshBuilder } from '../engine/mesh';
-import { buildWorld, nearestLane, World, CURB } from './world';
+import { buildWorld, nearestLane, World, CURB, Prop, breakQueue, groupMesh } from './world';
 import { Doors, Door } from './doors';
 import { MIRRORS, mirrorCount, mirrorEye } from './mirrors';
 import { Fuel, TANK, LOW, CRITICAL, PUMP_RANGE, PUMP_SPEED } from './fuel';
@@ -204,6 +204,7 @@ export class Game {
     this.renderer.setQuality(save.settings.quality);
     this.world = buildWorld();
     this.statics = this.world.chunks.map((c) => this.renderer.upload(c));
+    this.world.propGroups.forEach((g) => this.statics.push(this.renderer.upload(groupMesh(g))));
     this.doors = new Doors(this.world.doors);
     this.jobs = new Jobs(this.save.work, landmarkPlaces(this.world.landmarks), shopPlaces(this.world.landmarks), (e) => this.jobEvent(e));
     this.jobs.walkIn = true;
@@ -440,6 +441,8 @@ export class Game {
   private pumpState: { x: number; z: number; boom: number; fuse: number }[] | null = null;
   private hidden = new Map<number, number>();
   private blastM: Mat4[] = [];
+  /** Street furniture that has been knocked over and is lying (or still falling) on the ground. */
+  private fallen: { prop: Prop; gpu: GpuMesh; age: number; dx: number; dz: number; hit: number; m: Mat4 }[] = [];
   private blastI = 0;
   private pumpList() {
     if (!this.pumpState) this.pumpState = this.world.stations.flatMap((s) => s.pumps.map((p) => ({ x: p.x, z: p.z, boom: -1, fuse: -1 })));
@@ -496,6 +499,54 @@ export class Game {
     if (this.police.enabled) this.police.crime(60);
     this.toast(`BOOM! You blew up a pump${fee > 0 ? `. Damages ${fee} EGP` : ''}${fled ? '. The attendants ran away' : ''}`);
     this.persist();
+  }
+
+  /** Turn the hits the physics recorded into falling props, dust, a crash sound and a rebuilt street mesh. */
+  private processBreaks(dt: number) {
+    if (breakQueue.length) {
+      const dirty = new Set<number>();
+      for (const q of breakQueue.splice(0)) {
+        const p = q.prop;
+        dirty.add(p.group);
+        this.fallen.push({ prop: p, gpu: this.renderer.upload(p.mesh), age: 0, dx: -q.nx, dz: -q.nz, hit: q.hit, m: mat4() });
+        if (this.fallen.length > 80) { const old = this.fallen.shift()!; this.renderer.free(old.gpu); }
+        this.audio.play('crash', Math.min(14, q.hit + 3));
+        this.cam.bump(Math.min(8, q.hit * 0.5));
+        for (let n = 0; n < 5; n++) this.fx.puffs.push({ x: p.x + (Math.random() - 0.5), y: CURB + 0.3 + Math.random() * 0.8, z: p.z + (Math.random() - 0.5), vx: (Math.random() - 0.5) * 2 + q.nx * -1.5, vy: 0.6 + Math.random(), vz: (Math.random() - 0.5) * 2 + q.nz * -1.5, age: 0, life: 0.9 });
+        if (q.hit > 6 && this.police.enabled && !this.onFoot) this.police.crime(CRIME.crash);
+      }
+      for (const g of dirty) {
+        const ix = this.world.chunks.length + g;
+        this.renderer.free(this.statics[ix]);
+        this.statics[ix] = this.renderer.upload(groupMesh(this.world.propGroups[g]));
+      }
+    }
+    for (const f of this.fallen) f.age += dt;
+  }
+
+  /** Lamp posts and signs topple over like trees; bins, hydrants and benches are thrown and tumble. */
+  private fallenItems(items: DrawItem[]) {
+    const f0 = this.focus;
+    for (const f of this.fallen) {
+      const p = f.prop;
+      if (Math.abs(p.x - f0.x) > 120 || Math.abs(p.z - f0.z) > 120) continue;
+      const u = Math.min(1, f.age / (p.tall ? 1.1 : 0.55));
+      const th = (p.tall ? 1.5 * u * u : 1.45 * (1 - (1 - u) * (1 - u))) + (p.tall && u >= 1 ? 0 : 0);
+      const slide = p.tall ? 0.25 * u : Math.min(5, f.hit * 0.45) * (1 - Math.exp(-4 * f.age)) * 0.25;
+      const lift = p.tall ? 0 : Math.max(0, Math.sin(Math.min(1, f.age / 0.5) * Math.PI)) * Math.min(1.4, f.hit * 0.12);
+      // Rotation about the horizontal axis k = up x dir, tipping the top towards dir.
+      const kx = f.dz, kz = -f.dx, c = Math.cos(th), s = Math.sin(th), t = 1 - c;
+      const m = f.m;
+      m[0] = c + kx * kx * t; m[1] = kz * s; m[2] = kx * kz * t;       m[3] = 0;
+      m[4] = -kz * s;         m[5] = c;      m[6] = kx * s;           m[7] = 0;
+      m[8] = kx * kz * t;     m[9] = -kx * s; m[10] = c + kz * kz * t; m[11] = 0;
+      const px = p.x, py = CURB, pz = p.z;
+      m[12] = px + f.dx * slide - (m[0] * px + m[4] * py + m[8] * pz);
+      m[13] = py + lift - (m[1] * px + m[5] * py + m[9] * pz);
+      m[14] = pz + f.dz * slide - (m[2] * px + m[6] * py + m[10] * pz);
+      m[15] = 1;
+      items.push({ mesh: f.gpu, model: m });
+    }
   }
 
   private updateBlasts(dt: number) {
@@ -861,6 +912,7 @@ export class Game {
     }
     if (steps > 14) this.acc = 0;
     this.updateBlasts(dt);
+    this.processBreaks(dt);
     this.updateClock(dt);
     if (fuelOn && live) this.updateFuel(dt, controls.throttle);
     this.fx.update(dt, car, this.onFoot ? 0 : controls.throttle);
@@ -1214,7 +1266,7 @@ export class Game {
       items.push({ mesh: this.kinds[tc.kind], model: compose(tm[k], tc.x + tc.ox, 0, tc.z + tc.oz, tc.yaw + tc.spin), tint: TRAFFIC_COLORS[tc.color] });
     });
     this.pedItems(items, car);
-    if (this.scene === 'play') { this.paxItems(items, false, car); this.keeperItems(items, car); this.stationItems(items, glow, car); }
+    if (this.scene === 'play') { this.paxItems(items, false, car); this.keeperItems(items, car); this.stationItems(items, glow, car); this.fallenItems(items); }
     if (this.police.enabled) {
       this.police.cops.forEach((cop, k) => {
         if (k >= this.copM.length || cop.dist > 320) return;
