@@ -152,6 +152,16 @@ export function carBody(id: string): MeshData {
       b.box(s * 0.5, 0.8, -2.44, 0.62, 0.1, 0.06, TAIL, MAT.BRAKE);
     });
     b.box(0, 1.01, -2.18, 1.7, 0.05, 0.3, WHITE, MAT.PAINT);
+    // Sporty details: black bonnet vents, wide lower intake and splitter, side gills, gloss-black mirrors, boot lip.
+    const matte = hex('#0d0e12');
+    mirror((s) => {
+      b.box(s * 0.4, 0.93, 1.45, 0.34, 0.03, 0.85, matte);
+      b.box(s * 0.4, 0.915, 1.0, 0.34, 0.03, 0.05, matte);
+      b.box(s * 0.6, 0.4, 2.5, 0.5, 0.18, 0.06, matte);
+      b.box(s * 1.01, 0.52, 1.15, 0.04, 0.3, 0.34, matte);
+    });
+    b.box(0, 0.33, 2.5, 1.9, 0.04, 0.14, matte);
+    b.box(0, 0.4, 2.52, 0.5, 0.2, 0.05, matte);
   } else if (id === 'brute') {
     skin(b, [[-2.4, 0.5, 1.02, 0.96, 0.9], [-2.0, 0.36, 1.08, 1.04, 0.96], [0.7, 0.36, 1.0, 1.03, 0.95], [1.9, 0.36, 0.95, 1.05, 0.95], [2.42, 0.42, 0.82, 0.98, 0.9]], WHITE, MAT.PAINT, 3.6, 22, 6);
     skin(b, [[-1.55, 1.04, 1.1, 0.88, 0.8], [-1.0, 1.04, 1.58, 0.88, 0.68], [0.25, 1.0, 1.58, 0.88, 0.68], [0.85, 0.98, 1.02, 0.86, 0.82]], GLASS, MAT.GLASS, 3.0, 16, 4);
@@ -179,7 +189,7 @@ export function carBody(id: string): MeshData {
   }
   // Shared details: mirrors, skirts, diffuser, exhausts, plate.
   mirror((s) => {
-    b.box(s * 1.06, id === 'apex' ? 0.9 : 1.08, 0.75, 0.24, 0.13, 0.18, WHITE, MAT.PAINT);
+    b.box(s * 1.06, id === 'apex' ? 0.9 : 1.08, 0.75, 0.24, 0.13, 0.18, id === 'storm' ? hex('#0d0e12') : WHITE, id === 'storm' ? MAT.MATTE : MAT.PAINT);
     b.box(s * 0.98, 0.34, 0, 0.12, 0.14, 1.85, TRIM);
     b.box(s * 0.5, 0.45, id === 'brute' ? -2.42 : id === 'storm' ? -2.45 : -2.3, 0.22, 0.14, 0.14, CHROME, MAT.METAL);
   });
@@ -238,7 +248,7 @@ function addDetails(b: MeshBuilder, d: Detail, axles: number[], handles = true) 
   }
 }
 
-function addWheel(b: MeshBuilder, spokes: boolean, rim: Vec3 = CHROME) {
+function addWheel(b: MeshBuilder, spokes: boolean, rim: Vec3 = CHROME, nSpokes = 5) {
   b.wheelDisc(0, 1, 0.76, lowDetail ? 8 : 18, hex('#0d0e12'));
   b.wheelDisc(0, 0.66, 0.8, lowDetail ? 8 : 14, hex('#23262e'), MAT.METAL);
   if (spokes) {
@@ -248,8 +258,8 @@ function addWheel(b: MeshBuilder, spokes: boolean, rim: Vec3 = CHROME) {
   }
   if (spokes) {
     for (const x of [-0.42, 0.42]) {
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2, da = 0.17;
+      for (let i = 0; i < nSpokes; i++) {
+        const a = (i / nSpokes) * Math.PI * 2, da = 0.85 / nSpokes;
         const p = (r: number, t: number): Vec3 => [x, Math.sin(t) * r, Math.cos(t) * r];
         if (x > 0) b.quad(p(0.1, a - da * 3), p(0.64, a - da * 0.6), p(0.64, a + da * 0.6), p(0.1, a + da * 3), rim, MAT.METAL);
         else b.quad(p(0.1, a + da * 3), p(0.64, a + da * 0.6), p(0.64, a - da * 0.6), p(0.1, a - da * 3), rim, MAT.METAL);
@@ -260,9 +270,10 @@ function addWheel(b: MeshBuilder, spokes: boolean, rim: Vec3 = CHROME) {
 }
 
 /** Unit-radius wheel with spokes so rotation is visible; scaled per car. */
-export function wheelMesh(): MeshData {
+export function wheelMesh(id = ''): MeshData {
   const b = new MeshBuilder();
-  addWheel(b, true);
+  // STORM S gets bronze multi-spoke alloys; the others keep their chrome five-spokes.
+  if (id === 'storm') addWheel(b, true, hex('#a07a45'), 10); else addWheel(b, true);
   return b.build();
 }
 

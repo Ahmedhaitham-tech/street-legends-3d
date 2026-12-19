@@ -139,6 +139,7 @@ export class Game {
   private glass: DrawItem[] = [];
   private cabins: GpuMesh[];
   private wheel: GpuMesh;
+  private wheels: GpuMesh[] = [];
   private flame: GpuMesh;
   private puff: GpuMesh;
   private cube: GpuMesh;
@@ -214,6 +215,7 @@ export class Game {
     this.glasses = split.map((s) => this.renderer.upload(s[1]));
     this.cabins = CARS.map((c) => this.renderer.upload(cockpitMesh(c.id)));
     this.wheel = this.renderer.upload(wheelMesh());
+    this.wheels = CARS.map((c) => this.renderer.upload(wheelMesh(c.id)));
     this.flame = this.renderer.upload(flameMesh());
     this.puff = this.renderer.upload(puffMesh());
     { const cb = new MeshBuilder(); cb.box(0, 0, 0, 1, 1, 1, [1, 1, 1]); this.cube = this.renderer.upload(cb.build()); }
@@ -1104,7 +1106,7 @@ export class Game {
     for (const side of [-1, 1]) for (const [axle, front] of [[spec.axleF, true], [spec.axleR, false]] as const) {
       const ox = side * spec.track;
       const wm = this.wheelMats[i++ - 9];
-      items.push({ mesh: this.wheel, model: compose(wm, pose.x + c * ox + s * axle, pose.y + r, pose.z - s * ox + c * axle, pose.yaw + (front ? pose.steerAngle : 0), pose.wheelSpin, 0, r, r, r) });
+      items.push({ mesh: this.wheels[ix] ?? this.wheel, model: compose(wm, pose.x + c * ox + s * axle, pose.y + r, pose.z - s * ox + c * axle, pose.yaw + (front ? pose.steerAngle : 0), pose.wheelSpin, 0, r, r, r) });
     }
   }
   private wheelMats = [mat4(), mat4(), mat4(), mat4()];
