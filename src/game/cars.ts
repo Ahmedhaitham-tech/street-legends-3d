@@ -23,6 +23,7 @@ export const CARS: CarSpec[] = [
   { id: 'vortex', name: 'VORTEX GT', tagline: 'Balanced sport coupe', top: 62, accel: 17, grip: 10, steer: 0.6, brake: 30, wheelR: 0.42, track: 0.93, axleF: 1.45, axleR: -1.4, stats: { speed: 75, accel: 75, handling: 80 } },
   { id: 'apex', name: 'APEX R', tagline: 'Low, wide and very fast', top: 74, accel: 18.5, grip: 11, steer: 0.55, brake: 33, wheelR: 0.43, track: 0.98, axleF: 1.5, axleR: -1.38, stats: { speed: 96, accel: 86, handling: 90 } },
   { id: 'brute', name: 'BRUTE V8', tagline: 'Muscle power, loves to drift', top: 58, accel: 20, grip: 7.5, steer: 0.62, brake: 27, wheelR: 0.47, track: 0.96, axleF: 1.55, axleR: -1.45, stats: { speed: 66, accel: 94, handling: 58 } },
+  { id: 'storm', name: 'STORM S', tagline: 'Executive sport sedan, smooth and fast', top: 66, accel: 17.5, grip: 10.5, steer: 0.58, brake: 31, wheelR: 0.44, track: 0.95, axleF: 1.55, axleR: -1.5, stats: { speed: 84, accel: 80, handling: 84 } },
 ];
 
 export const PAINTS = ['#e5232e', '#ff7a00', '#ffcc00', '#3ddc52', '#00c2d1', '#1657ff', '#7b2dff', '#ff2f92', '#f2f4f8', '#171a22'];
@@ -141,6 +142,16 @@ export function carBody(id: string): MeshData {
       b.box(s * 0.55, 0.74, -2.32, 0.55, 0.08, 0.08, TAIL, MAT.BRAKE);
     });
     b.box(0, 1.31, -2.08, 2.1, 0.08, 0.48, TRIM, MAT.METAL);
+  } else if (id === 'storm') {
+    // Original sport-sedan design: long bonnet, set-back cabin, three-box profile, slim light strips.
+    skin(b, [[-2.45, 0.46, 0.95, 0.86, 0.8], [-2.1, 0.32, 1.0, 1.0, 0.92], [-0.9, 0.3, 0.98, 1.0, 0.9], [0.9, 0.3, 0.92, 0.99, 0.88], [1.9, 0.3, 0.84, 1.0, 0.86], [2.35, 0.32, 0.66, 0.94, 0.76], [2.52, 0.36, 0.52, 0.78, 0.64]], WHITE, MAT.PAINT, 3.4);
+    skin(b, [[-1.5, 0.98, 1.02, 0.82, 0.74], [-0.8, 0.96, 1.4, 0.82, 0.62], [0.2, 0.94, 1.42, 0.82, 0.62], [0.95, 0.88, 0.94, 0.8, 0.74]], GLASS, MAT.GLASS, 2.8, 16, 4);
+    loft(b, [[-0.8, 1.4, 1.45, 0.62, 0.57], [0.2, 1.415, 1.465, 0.62, 0.57]], WHITE, MAT.PAINT);
+    mirror((s) => {
+      b.box(s * 0.66, 0.7, 2.5, 0.5, 0.09, 0.06, HEAD, MAT.GLOW);
+      b.box(s * 0.5, 0.8, -2.44, 0.62, 0.1, 0.06, TAIL, MAT.BRAKE);
+    });
+    b.box(0, 1.01, -2.18, 1.7, 0.05, 0.3, WHITE, MAT.PAINT);
   } else if (id === 'brute') {
     skin(b, [[-2.4, 0.5, 1.02, 0.96, 0.9], [-2.0, 0.36, 1.08, 1.04, 0.96], [0.7, 0.36, 1.0, 1.03, 0.95], [1.9, 0.36, 0.95, 1.05, 0.95], [2.42, 0.42, 0.82, 0.98, 0.9]], WHITE, MAT.PAINT, 3.6, 22, 6);
     skin(b, [[-1.55, 1.04, 1.1, 0.88, 0.8], [-1.0, 1.04, 1.58, 0.88, 0.68], [0.25, 1.0, 1.58, 0.88, 0.68], [0.85, 0.98, 1.02, 0.86, 0.82]], GLASS, MAT.GLASS, 3.0, 16, 4);
@@ -170,7 +181,7 @@ export function carBody(id: string): MeshData {
   mirror((s) => {
     b.box(s * 1.06, id === 'apex' ? 0.9 : 1.08, 0.75, 0.24, 0.13, 0.18, WHITE, MAT.PAINT);
     b.box(s * 0.98, 0.34, 0, 0.12, 0.14, 1.85, TRIM);
-    b.box(s * 0.5, 0.45, id === 'brute' ? -2.42 : -2.3, 0.22, 0.14, 0.14, CHROME, MAT.METAL);
+    b.box(s * 0.5, 0.45, id === 'brute' ? -2.42 : id === 'storm' ? -2.45 : -2.3, 0.22, 0.14, 0.14, CHROME, MAT.METAL);
   });
   b.box(0, 0.34, -2.12, 1.55, 0.16, 0.4, TRIM);
   b.box(0, 0.32, 2.2, 1.65, 0.08, 0.36, TRIM);
@@ -182,12 +193,13 @@ interface Detail { front: number; rear: number; w: number; wf: number; arch: num
 const DETAIL: { [id: string]: Detail } = {
   vortex: { front: 2.33, rear: -2.27, w: 1.0, wf: 0.9, arch: 0.55, belt: 0.92, door: [-0.95, 0.55], plateY: 0.62 },
   apex: { front: 2.43, rear: -2.34, w: 1.07, wf: 0.95, arch: 0.56, belt: 0.88, door: [-1.0, 0.45], plateY: 0.6 },
+  storm: { front: 2.52, rear: -2.45, w: 1.0, wf: 0.9, arch: 0.56, belt: 0.96, door: [-1.2, 0.8], plateY: 0.62 },
   brute: { front: 2.43, rear: -2.43, w: 1.04, wf: 0.97, arch: 0.6, belt: 1.02, door: [-1.0, 0.75], plateY: 0.66 },
 };
 
 /** Fine details that make the body read as a real car: wheel arches, door seams and handles, grille, lights, plates. */
 function details(b: MeshBuilder, id: string) {
-  const axles = id === 'apex' ? [1.5, -1.38] : id === 'brute' ? [1.55, -1.45] : [1.45, -1.4];
+  const axles = id === 'apex' ? [1.5, -1.38] : id === 'brute' ? [1.55, -1.45] : id === 'storm' ? [1.55, -1.5] : [1.45, -1.4];
   addDetails(b, DETAIL[id], axles);
 }
 
@@ -421,6 +433,7 @@ export function flameMesh(): MeshData {
 export const COCKPIT: { [id: string]: { eye: Vec3; roof: number; hood: Sec[]; base: number } } = {
   vortex: { eye: [0.38, 1.2, 0.0], roof: 1.43, base: 0.88, hood: [[0.8, 0.3, 0.88, 0.97, 0.86], [1.55, 0.3, 0.82, 1.01, 0.86], [2.1, 0.32, 0.68, 0.94, 0.76], [2.32, 0.36, 0.55, 0.76, 0.62]] },
   apex: { eye: [0.4, 1.06, 0.0], roof: 1.27, base: 0.76, hood: [[0.8, 0.26, 0.76, 0.98, 0.84], [1.35, 0.26, 0.74, 1.06, 0.88], [2.05, 0.28, 0.54, 0.98, 0.76], [2.42, 0.28, 0.4, 0.78, 0.62]] },
+  storm: { eye: [0.38, 1.18, 0.1], roof: 1.45, base: 0.94, hood: [[0.9, 0.3, 0.92, 0.99, 0.88], [1.9, 0.3, 0.84, 1.0, 0.86], [2.35, 0.32, 0.66, 0.94, 0.76], [2.52, 0.36, 0.52, 0.78, 0.64]] },
   brute: { eye: [0.38, 1.3, 0.0], roof: 1.58, base: 1.0, hood: [[0.8, 0.36, 1.0, 1.03, 0.95], [1.9, 0.36, 0.95, 1.05, 0.95], [2.42, 0.42, 0.82, 0.98, 0.9]] },
 };
 

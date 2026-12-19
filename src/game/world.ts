@@ -697,6 +697,7 @@ export function buildWorld(seed = 2024): World {
         // a white warning run-up and a warning sign on each side. Only about one segment in four has one.
         for (const at of [(i * 3 + j * 5 + (axis === 'x' ? 0 : 2)) % 4 === 0 ? 27 : 0]) {
           if (!at) continue;
+          if (axis === 'z' && Math.abs(x) < 1) continue; // the central avenue is the speed-challenge straight: keep it clear
           const N = 5, LEN = 3.0, H = 0.12, hump = (t: number) => H * Math.min(1, Math.max(0, t) / 0.2, Math.max(0, 1 - t) / 0.2);
           const c0 = start + at - LEN / 2;
           for (let n = 0; n < N; n++) {
