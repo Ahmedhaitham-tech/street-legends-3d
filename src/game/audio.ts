@@ -165,6 +165,22 @@ export class GameAudio {
     this.wasBoosting = car.boosting;
   }
 
+  /** A held note with a flat middle (a horn), unlike tone() which fades away straight after the attack. */
+  private held(freq: number, dur: number, vol: number, type: OscillatorType = 'sawtooth') {
+    const g = this.g!;
+    const t = g.ctx.currentTime;
+    const o = g.ctx.createOscillator(), a = g.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    a.gain.setValueAtTime(0.0001, t);
+    a.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    a.gain.setValueAtTime(vol, t + dur - 0.09);
+    a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(a).connect(g.master);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
   private tone(freq: number, dur: number, vol: number, type: OscillatorType = 'triangle', delay = 0, endFreq?: number) {
     const g = this.g!;
     const t = g.ctx.currentTime + delay;
@@ -218,8 +234,10 @@ export class GameAudio {
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 0.28, 'triangle', i * 0.12)); break;
       case 'lose': [392, 311, 233].forEach((f, i) => this.tone(f, 0.4, 0.25, 'sawtooth', i * 0.18)); break;
       case 'horn':
-        this.tone(415, 0.16, 0.17, 'sawtooth');
-        this.tone(523, 0.16, 0.14, 'sawtooth');
+        // One clean car honk per press: two close notes held for about half a second.
+        this.held(415, 0.5, 0.2);
+        this.held(523, 0.5, 0.16);
+        this.held(208, 0.5, 0.08, 'square');
         break;
       case 'cash':
         this.tone(880, 0.12, 0.16, 'triangle');
