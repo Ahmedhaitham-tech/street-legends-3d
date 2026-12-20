@@ -173,8 +173,8 @@ export class GameAudio {
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     a.gain.setValueAtTime(0.0001, t);
-    a.gain.exponentialRampToValueAtTime(vol, t + 0.015);
-    a.gain.setValueAtTime(vol, t + dur - 0.09);
+    a.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    a.gain.setValueAtTime(vol, t + dur - 0.06);
     a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(a).connect(g.master);
     o.start(t);
@@ -234,10 +234,10 @@ export class GameAudio {
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 0.28, 'triangle', i * 0.12)); break;
       case 'lose': [392, 311, 233].forEach((f, i) => this.tone(f, 0.4, 0.25, 'sawtooth', i * 0.18)); break;
       case 'horn':
-        // One clean car honk per press: two close notes held for about half a second.
-        this.held(415, 0.5, 0.2);
-        this.held(523, 0.5, 0.16);
-        this.held(208, 0.5, 0.08, 'square');
+        // One clean car honk per press: two close notes, a quick quarter-second honk.
+        this.held(415, 0.26, 0.2);
+        this.held(523, 0.26, 0.16);
+        this.held(208, 0.26, 0.08, 'square');
         break;
       case 'cash':
         this.tone(880, 0.12, 0.16, 'triangle');
