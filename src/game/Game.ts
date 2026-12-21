@@ -784,7 +784,7 @@ export class Game {
     } else if (c === 'horn') {
       if (this.time - this.lastHorn < 0.3) return; // one press = one quick honk; no stuttering pile-up
       this.lastHorn = this.time;
-      this.flashT = 0.3;
+      this.flashT = 0.4;
       this.audio.play('horn');
       this.peds.honk(this.car);
     } else if (c === 'gearUp' || c === 'gearDown') {
