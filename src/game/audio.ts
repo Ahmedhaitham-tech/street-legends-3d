@@ -166,14 +166,14 @@ export class GameAudio {
   }
 
   /** A held note with a flat middle (a horn), unlike tone() which fades away straight after the attack. */
-  private held(freq: number, dur: number, vol: number, type: OscillatorType = 'sawtooth') {
+  private held(freq: number, dur: number, vol: number, type: OscillatorType = 'sawtooth', attack = 0.01) {
     const g = this.g!;
     const t = g.ctx.currentTime;
     const o = g.ctx.createOscillator(), a = g.ctx.createGain();
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     a.gain.setValueAtTime(0.0001, t);
-    a.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    a.gain.exponentialRampToValueAtTime(vol, t + attack);
     a.gain.setValueAtTime(vol, t + dur - 0.06);
     a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(a).connect(g.master);
@@ -234,10 +234,12 @@ export class GameAudio {
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 0.28, 'triangle', i * 0.12)); break;
       case 'lose': [392, 311, 233].forEach((f, i) => this.tone(f, 0.4, 0.25, 'sawtooth', i * 0.18)); break;
       case 'horn':
-        // One clean car honk per press: two close notes, a quick quarter-second honk.
-        this.held(415, 0.26, 0.2);
-        this.held(523, 0.26, 0.16);
-        this.held(208, 0.26, 0.08, 'square');
+        // One clean car honk per press: two notes, a third-of-a-second honk.
+        // Matched to the reference recording: two notes at 392 Hz and 494 Hz (a major third) with rich harmonics,
+        // a quick attack, a flat middle and a short release, about a third of a second.
+        this.held(392, 0.36, 0.2, 'sawtooth', 0.03);
+        this.held(494, 0.36, 0.1, 'sawtooth', 0.03);
+        this.held(784, 0.36, 0.025, 'square', 0.03);
         break;
       case 'cash':
         this.tone(880, 0.12, 0.16, 'triangle');
