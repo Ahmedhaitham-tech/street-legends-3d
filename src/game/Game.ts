@@ -782,7 +782,7 @@ export class Game {
       this.lightMode = order[(order.indexOf(this.lightMode) + 1) % 3];
       this.toast(this.lightMode === 'auto' ? 'Headlights: auto (on at night)' : `Headlights: ${this.lightMode}`);
     } else if (c === 'horn') {
-      if (this.time - this.lastHorn < 0.3) return; // one press = one quick honk; no stuttering pile-up
+      if (this.time - this.lastHorn < 0.35) return; // one press = one quick honk; no stuttering pile-up
       this.lastHorn = this.time;
       this.flashT = 0.4;
       this.audio.play('horn');

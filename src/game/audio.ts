@@ -166,17 +166,22 @@ export class GameAudio {
   }
 
   /** A held note with a flat middle (a horn), unlike tone() which fades away straight after the attack. */
-  private held(freq: number, dur: number, vol: number, type: OscillatorType = 'sawtooth', attack = 0.01) {
+  private held(freq: number, dur: number, vol: number, type: OscillatorType = 'sawtooth', attack = 0.01, release = 0.09) {
     const g = this.g!;
     const t = g.ctx.currentTime;
     const o = g.ctx.createOscillator(), a = g.ctx.createGain();
+    // A low-pass filter takes the harsh buzz off the top so the horn sounds round, not scratchy.
+    const lp = g.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1900, t);
+    lp.Q.value = 0.5;
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     a.gain.setValueAtTime(0.0001, t);
     a.gain.exponentialRampToValueAtTime(vol, t + attack);
-    a.gain.setValueAtTime(vol, t + dur - 0.06);
+    a.gain.setValueAtTime(vol, t + dur - release);
     a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(a).connect(g.master);
+    o.connect(lp).connect(a).connect(g.master);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -237,9 +242,10 @@ export class GameAudio {
         // One clean car honk per press: two notes, a third-of-a-second honk.
         // Matched to the reference recording: two notes at 392 Hz and 494 Hz (a major third) with rich harmonics,
         // a quick attack, a flat middle and a short release, about a third of a second.
-        this.held(392, 0.36, 0.2, 'sawtooth', 0.03);
-        this.held(494, 0.36, 0.1, 'sawtooth', 0.03);
-        this.held(784, 0.36, 0.025, 'square', 0.03);
+        this.held(392, 0.4, 0.2, 'sawtooth', 0.05, 0.14);
+        this.held(494, 0.4, 0.11, 'sawtooth', 0.05, 0.14);
+        this.held(392.8, 0.4, 0.07, 'triangle', 0.05, 0.14); // a hair off-pitch for a warm, slightly chorused body
+        this.held(784, 0.4, 0.03, 'triangle', 0.05, 0.14);
         break;
       case 'cash':
         this.tone(880, 0.12, 0.16, 'triangle');
