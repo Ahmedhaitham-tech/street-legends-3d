@@ -186,6 +186,40 @@ export class GameAudio {
     o.stop(t + dur + 0.02);
   }
 
+  private horn: { start: number; env: GainNode; oscs: OscillatorNode[]; timer: number } | null = null;
+
+  /** Start the horn. It sounds for as long as it is held (at least 0.2 s) and fades out in hornOff(). */
+  hornOn() {
+    const g = this.g;
+    if (!g || this.horn) return;
+    const ctx = g.ctx, t = ctx.currentTime;
+    const env = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 1900; lp.Q.value = 0.5;
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(1, t + 0.025);
+    env.connect(lp).connect(g.master);
+    // Matched to the reference recording: 392 Hz + 494 Hz (a major third), rich harmonics, a hair of chorus.
+    const oscs: OscillatorNode[] = [];
+    for (const [f, vol, type] of [[392, 0.2, 'sawtooth'], [494, 0.11, 'sawtooth'], [392.8, 0.07, 'triangle'], [784, 0.03, 'triangle']] as [number, number, OscillatorType][]) {
+      const o = ctx.createOscillator(), v = ctx.createGain();
+      o.type = type; o.frequency.value = f; v.gain.value = vol;
+      o.connect(v).connect(env); o.start(t); oscs.push(o);
+    }
+    // Safety: never get stuck on if a key-up is lost.
+    this.horn = { start: t, env, oscs, timer: window.setTimeout(() => this.hornOff(), 6000) };
+  }
+
+  hornOff() {
+    const h = this.horn, g = this.g;
+    if (!h || !g) return;
+    this.horn = null;
+    clearTimeout(h.timer);
+    const t = Math.max(g.ctx.currentTime, h.start + 0.2);
+    h.env.gain.setValueAtTime(1, t);
+    h.env.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    for (const o of h.oscs) o.stop(t + 0.1);
+  }
+
   private tone(freq: number, dur: number, vol: number, type: OscillatorType = 'triangle', delay = 0, endFreq?: number) {
     const g = this.g!;
     const t = g.ctx.currentTime + delay;
@@ -238,15 +272,7 @@ export class GameAudio {
       case 'checkpoint': this.tone(740, 0.12, 0.3); this.tone(1110, 0.22, 0.3, 'triangle', 0.08); break;
       case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 0.28, 'triangle', i * 0.12)); break;
       case 'lose': [392, 311, 233].forEach((f, i) => this.tone(f, 0.4, 0.25, 'sawtooth', i * 0.18)); break;
-      case 'horn':
-        // One clean car honk per press: two notes, a third-of-a-second honk.
-        // Matched to the reference recording: two notes at 392 Hz and 494 Hz (a major third) with rich harmonics,
-        // a quick attack, a flat middle and a short release, about a third of a second.
-        this.held(392, 0.2, 0.2, 'sawtooth', 0.025, 0.08);
-        this.held(494, 0.2, 0.11, 'sawtooth', 0.025, 0.08);
-        this.held(392.8, 0.2, 0.07, 'triangle', 0.025, 0.08); // a hair off-pitch for a warm, slightly chorused body
-        this.held(784, 0.2, 0.03, 'triangle', 0.025, 0.08);
-        break;
+      case 'horn': this.hornOn(); break;
       case 'cash':
         this.tone(880, 0.12, 0.16, 'triangle');
         this.tone(1320, 0.22, 0.16, 'triangle', 0.1);

@@ -732,6 +732,7 @@ export class Game {
   private riderAt: { nx?: number; nz?: number } | null = null;
 
   private command(c: Command) {
+    if (c === 'hornUp') { this.audio.hornOff(); return; }
     if (this.scene !== 'play') return;
     if (c === 'pause') return this.hooks.pauseToggle();
     if (c === 'phone') return this.hooks.phoneToggle();
@@ -782,11 +783,13 @@ export class Game {
       this.lightMode = order[(order.indexOf(this.lightMode) + 1) % 3];
       this.toast(this.lightMode === 'auto' ? 'Headlights: auto (on at night)' : `Headlights: ${this.lightMode}`);
     } else if (c === 'horn') {
-      if (this.time - this.lastHorn < 0.12) return; // one press = one short honk; quick taps allowed
+      if (this.time - this.lastHorn < 0.12) return; // a tap is a short honk, holding H keeps it going
       this.lastHorn = this.time;
       this.flashT = 0.4;
       this.audio.play('horn');
       this.peds.honk(this.car);
+    } else if (c === 'hornUp') {
+      this.audio.hornOff();
     } else if (c === 'gearUp' || c === 'gearDown') {
       if (!shiftGear(this.car, this.spec, c === 'gearUp' ? 1 : -1)) this.toast(c === 'gearUp' ? 'Cannot shift up' : 'Slow down first');
       else this.fx.shift(this.car, this.lastThrottle);

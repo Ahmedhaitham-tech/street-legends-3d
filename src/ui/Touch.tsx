@@ -149,7 +149,7 @@ export function Touch({ game, onPause }: { game: Game; onPause: () => void }) {
         <Tap className="phonebtn" label="Phone" onTap={() => game.input.onCommand('phone')}><PhoneIcon /></Tap>
         <Tap className="cambtn" label="Change camera" onTap={() => game.input.onCommand('camera')}>CAM</Tap>
         {(free || door) && <Tap className="usebtn" label={door ? 'Use the door or counter' : foot ? 'Get back in the car' : 'Get out of the car'} onTap={() => game.input.onCommand('use')}>{door ? (game.useDoor() ? 'DOOR' : 'BUY') : foot ? 'IN' : 'OUT'}</Tap>}
-        <Tap className="hornbtn" label="Horn" onTap={() => game.input.onCommand('horn')}>HORN</Tap>
+        <Tap className="hornbtn" label="Horn" onTap={() => { game.input.onCommand('horn'); window.setTimeout(() => game.input.onCommand('hornUp'), 0); }}>HORN</Tap>
         {fullscreenSupported() && (
           <Tap className="fsbtn" label={full ? 'Exit fullscreen' : 'Fullscreen'} onTap={() => (full ? void exitFullscreen() : void enterFullscreen())}>{full ? '✕' : '⛶'}</Tap>
         )}

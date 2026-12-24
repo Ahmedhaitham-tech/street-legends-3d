@@ -2,7 +2,7 @@ import { Controls } from './physics';
 import type { Tilt } from './device';
 
 export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro';
-export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown' | 'horn' | 'use' | 'mirrors' | 'phone' | 'map' | 'accept' | 'decline' | 'time' | 'lights';
+export type Command = 'camera' | 'pause' | 'reset' | 'zoomIn' | 'zoomOut' | 'gearUp' | 'gearDown' | 'horn' | 'use' | 'mirrors' | 'phone' | 'map' | 'accept' | 'decline' | 'time' | 'lights' | 'hornUp';
 
 const HELD: { [code: string]: Action } = {
   KeyW: 'throttle', ArrowUp: 'throttle', KeyS: 'brake', ArrowDown: 'brake',
@@ -43,10 +43,12 @@ export class Input {
     }
   };
   private up = (e: KeyboardEvent) => {
+    if (e.code === 'KeyH') this.onCommand('hornUp');
     this.keys.delete(e.code);
     if (this.capture && HELD[e.code]) e.preventDefault();
   };
   clear = () => {
+    this.onCommand('hornUp');
     this.keys.clear();
     this.touch.clear();
   };
