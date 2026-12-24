@@ -783,7 +783,7 @@ export class Game {
       this.lightMode = order[(order.indexOf(this.lightMode) + 1) % 3];
       this.toast(this.lightMode === 'auto' ? 'Headlights: auto (on at night)' : `Headlights: ${this.lightMode}`);
     } else if (c === 'horn') {
-      if (this.time - this.lastHorn < 0.12) return; // a tap is a short honk, holding H keeps it going
+      if (this.time - this.lastHorn < 0.09) return; // a tap is a short honk, holding H keeps it going
       this.lastHorn = this.time;
       this.flashT = 0.4;
       this.audio.play('horn');
