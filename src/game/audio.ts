@@ -242,10 +242,10 @@ export class GameAudio {
         // One clean car honk per press: two notes, a third-of-a-second honk.
         // Matched to the reference recording: two notes at 392 Hz and 494 Hz (a major third) with rich harmonics,
         // a quick attack, a flat middle and a short release, about a third of a second.
-        this.held(392, 0.4, 0.2, 'sawtooth', 0.05, 0.14);
-        this.held(494, 0.4, 0.11, 'sawtooth', 0.05, 0.14);
-        this.held(392.8, 0.4, 0.07, 'triangle', 0.05, 0.14); // a hair off-pitch for a warm, slightly chorused body
-        this.held(784, 0.4, 0.03, 'triangle', 0.05, 0.14);
+        this.held(392, 0.2, 0.2, 'sawtooth', 0.025, 0.08);
+        this.held(494, 0.2, 0.11, 'sawtooth', 0.025, 0.08);
+        this.held(392.8, 0.2, 0.07, 'triangle', 0.025, 0.08); // a hair off-pitch for a warm, slightly chorused body
+        this.held(784, 0.2, 0.03, 'triangle', 0.025, 0.08);
         break;
       case 'cash':
         this.tone(880, 0.12, 0.16, 'triangle');
