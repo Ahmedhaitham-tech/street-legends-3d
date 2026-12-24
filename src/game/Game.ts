@@ -787,8 +787,6 @@ export class Game {
       this.lastHorn = this.time;
       this.audio.play('horn');
       this.peds.honk(this.car);
-    } else if (c === 'hornUp') {
-      this.audio.hornOff();
     } else if (c === 'gearUp' || c === 'gearDown') {
       if (!shiftGear(this.car, this.spec, c === 'gearUp' ? 1 : -1)) this.toast(c === 'gearUp' ? 'Cannot shift up' : 'Slow down first');
       else this.fx.shift(this.car, this.lastThrottle);
