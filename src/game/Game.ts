@@ -785,7 +785,6 @@ export class Game {
     } else if (c === 'horn') {
       if (this.time - this.lastHorn < 0.09) return; // a tap is a short honk, holding H keeps it going
       this.lastHorn = this.time;
-      this.flashT = 0.4;
       this.audio.play('horn');
       this.peds.honk(this.car);
     } else if (c === 'hornUp') {

@@ -1,4 +1,4 @@
-// Quick horn + headlight flash: node tests/horn-browser.cjs <screenshot-dir>
+// Horn (separate from the headlights): node tests/horn-browser.cjs <screenshot-dir>
 const { chromium } = require('playwright');
 const path = require('path');
 const out = process.argv[2] || '.';
@@ -16,15 +16,11 @@ const ok = (n, c) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL '
   const fl = () => p.evaluate(() => window.__game.flashT);
   ok('no flash before pressing H', (await fl()) === 0);
   await p.keyboard.press('KeyH');
-  ok('H starts the headlight flash', (await fl()) > 0.2);
-  await p.evaluate(() => { const g = window.__game; window.__h = setInterval(() => { g.flashT = 0.39; }, 4); });
-  await p.waitForTimeout(300);
-  await p.screenshot({ path: path.join(out, 'flash.png') });
-  await p.evaluate(() => clearInterval(window.__h));
-  await p.waitForTimeout(1200);
-  ok('flash ends by itself', (await fl()) === 0);
-  await p.keyboard.press('KeyH'); await p.waitForTimeout(700); await p.keyboard.press('KeyH');
-  ok('pressing H again re-flashes', (await fl()) > 0.2);
+  ok('H does not flash the headlights', (await fl()) === 0);
+  const hornCount = () => p.evaluate(() => window.__game.audio.played.horn || 0);
+  ok('H still sounds the horn', (await hornCount()) === 1);
+  await p.keyboard.press('KeyH'); await p.waitForTimeout(300); await p.keyboard.press('KeyH');
+  ok('pressing H again honks again, still no flash', (await hornCount()) === 3 && (await fl()) === 0);
   ok('no page errors', errs.length === 0);
   console.log(`${pass} passed, ${fail} failed`);
   await b.close(); process.exit(fail ? 1 : 0);
